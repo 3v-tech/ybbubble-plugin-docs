@@ -36,6 +36,7 @@ markdown_extensions:
   - attr_list
   - def_list
   - footnotes
+  - md_in_html
   - tables
   - toc:
       permalink: true
@@ -53,6 +54,7 @@ nav:
       - 5 分钟写出第一个插件: guide/getting-started.md
       - 本地开发与安装: guide/local-development.md
       - 构建、校验与测试: guide/testing.md
+      - React/Vite 开发指南: guide/react-vite.md
   - 开发指南:
       - 插件包结构: guide/package-format.md
       - manifest.json 参考: guide/manifest.md

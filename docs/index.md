@@ -1,9 +1,21 @@
 # YBBubble 插件开发文档
 
 > 面向插件作者的 YBBubble 插件开发指南、Host Bridge API 参考、清单规范与发布说明。
-> **适用版本**：插件 API 1.0（`apiVersion: "1.0"`）· 平台 OpenAPI 1.40.0 · 最后核对 2026-12-27。
+> **适用版本**：插件 API 1.0（`apiVersion: "1.0"`）· 平台 OpenAPI 1.40.0 · 最后核对 2026-12-28。
 
 YBBubble 插件是运行在 YBBubble 桌面客户端内的**纯 UI 扩展**：用 HTML / CSS / JavaScript 编写界面，通过宿主注入的 `window.ybbubbleHost` 使用受限的系统能力与平台只读数据。插件以 ZIP 包分发，入口是包内的 `ui/index.html`，所有运行资源随包携带。
+
+!!! tip "用 AI 辅助开发？先克隆文档仓 + 样例仓"
+    如果你让 AI 编程助手（Claude Code、Codex、Cursor、Copilot 等）帮你开发 YBBubble 插件，请先让它**直接克隆并阅读**下面两个公开仓库，再开始设计或写代码——比只贴零散提示更可靠：
+
+    ```bash
+    git clone https://github.com/3v-tech/ybbubble-plugin-docs.git
+    git clone https://github.com/3v-tech/ybbubble-plugin-sample.git
+    ```
+
+    可直接这样对 AI 说：
+
+    > 请先阅读 `ybbubble-plugin-docs`（重点：`guide/package-format.md`、`guide/manifest.md`、`guide/permissions-and-security.md`、`reference/host-bridge.md`、`guide/react-vite.md`、`guide/samples.md`）和 `ybbubble-plugin-sample` 里的当前样例；以仓库中的公开文档与样例为准，不要臆造 API/字段。用 React 开发时以 `sample-react-sidebar` 为起点，保持纯静态 `ui/**` 产物，不要引入内联脚本、远程资源、表单提交或浏览器本地存储；完成后运行样例自带的构建与静态检查，并列出需要在真实客户端验收的项目。
 
 !!! info "先了解发布边界"
     - **本地安装**：任何作者都可以把自己的 ZIP 在客户端「插件页 → 安装本地插件」中加载，或在弹窗切到「远端 URL」填写 HTTPS 地址（本机联调可用回环 `http://`）。本地包**未经平台签名**，来源徽标显示「未认证」，安装前需要明确确认风险自负；本机回环链接只能发起安装请求，必须由用户在客户端弹窗确认，不会静默安装。
@@ -28,7 +40,7 @@ YBBubble 插件是运行在 YBBubble 桌面客户端内的**纯 UI 扩展**：�
 
 -   **想参考现成实现？**
 
-    [官方样例导览](guide/samples.md) 介绍 4 个可运行样例（侧栏·账号与角色、置顶语音 HUD、角色数据面板、系统能力演示）。
+    [官方样例导览](guide/samples.md) 介绍 5 个可运行样例（侧栏·账号与角色、置顶语音 HUD、角色数据面板、系统能力演示、React 侧栏便签）。想用 React / Vite 开发？直接看 [React/Vite 开发指南](guide/react-vite.md) 与 `sample-react-sidebar`。
 
 </div>
 
@@ -41,8 +53,9 @@ YBBubble 插件是运行在 YBBubble 桌面客户端内的**纯 UI 扩展**：�
 | 调用能力 | [Host Bridge API](reference/host-bridge.md) · [平台只读 API](reference/platform-api.md) | KV/文件/通知/热键/外链/音频/界面事件/平台数据 |
 | 安全 | [权限、安全与沙箱](guide/permissions-and-security.md) | 5 项系统能力、3 个平台只读 scope、CSP、隐私与最小权限 |
 | 测试 | [构建、校验与测试](guide/testing.md) · [错误码与排障](guide/troubleshooting.md) | 自检脚本、真实客户端验收清单、常见错误定位 |
+| 框架构建 | [React/Vite 开发指南](guide/react-vite.md) | React + Vite + TypeScript 工程结构、CSP 约束、Host 类型、打包自检与官方样例 |
 | 发布 | [发布与上下架](guide/publishing.md) · [常见问题 FAQ](guide/faq.md) | 本地分发 vs 官方市场、整插件上下架、版本规则 |
-| 参考 | [官方样例导览](guide/samples.md) · [文档变更记录](changelog.md) | 4 个样例的阅读路线、当前契约快照 |
+| 参考 | [官方样例导览](guide/samples.md) · [文档变更记录](changelog.md) | 5 个样例的阅读路线、当前契约快照 |
 
 ## 核心模型
 
@@ -90,7 +103,7 @@ YBBubble 插件是运行在 YBBubble 桌面客户端内的**纯 UI 扩展**：�
 
 ## 官方样例
 
-4 个官方样例既是可运行参考，也是当前最佳实践的活文档。详见 [官方样例导览](guide/samples.md)。
+5 个官方样例既是可运行参考，也是当前最佳实践的活文档。详见 [官方样例导览](guide/samples.md)。
 
 | 样例 | 形态 | 主要学习点 |
 |---|---|---|
@@ -98,6 +111,7 @@ YBBubble 插件是运行在 YBBubble 桌面客户端内的**纯 UI 扩展**：�
 | `sample-capabilities` | 右侧栏 | 5 项系统能力：通知、全局热键、外链、文件选择读取、本地音频 |
 | `sample-overlay-voice` | 置顶浮层 | 本地语音事件、KV 多实例同步、热键切换、可选通知 |
 | `sample-data-panel` | 侧栏 + 独立窗口 | 多驻留区复用同一份代码、ESI 档案补全、角色报告聚合（需管理权限）、收藏/偏好 |
+| `sample-react-sidebar` | 右侧栏 | **React + Vite + TypeScript** 工程结构、相对资源与 CSP 友好构建、`host.getContext` / `host.kv`、无宿主降级、不用表单提交的保存 |
 
 ## 参与与反馈
 

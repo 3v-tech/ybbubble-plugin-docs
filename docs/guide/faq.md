@@ -62,7 +62,7 @@
 
 ### 能用 Vue / React 等框架、npm 或 CDN 吗？
 
-可以**在构建阶段**用框架、npm 包和构建工具，但最终必须输出静态 `ui/**`：运行时脚本、样式、字体、图片都随包提供，不能从 CDN/远程加载，不能有内联 `<script>`、内联事件、`eval` / `new Function`；插件里没有 Node 运行时，也没有构建服务器。字体可用系统字体或打包进 `ui/`；远程图片/字体/样式会被 CSP 拦截。只要构建产物符合静态规则即可，要求见[沙箱与 CSP](permissions-and-security.md#sandbox-csp)。
+可以**在构建阶段**用框架、npm 包和构建工具，但最终必须输出静态 `ui/**`：运行时脚本、样式、字体、图片都随包提供，不能从 CDN/远程加载，不能有内联 `<script>`、内联事件、`eval` / `new Function`；插件里没有 Node 运行时，也没有构建服务器。字体可用系统字体或打包进 `ui/`；远程图片/字体/样式会被 CSP 拦截。只要构建产物符合静态规则即可，要求见[沙箱与 CSP](permissions-and-security.md#sandbox-csp)；完整步骤、Vite 配置、TypeScript 最小类型与常见坑见 [React/Vite 开发指南](react-vite.md)，可直接从官方样例 `sample-react-sidebar` 起步。
 
 ### 能发通知、注册热键、读账号数据吗？
 
@@ -125,7 +125,7 @@
 
 ### 文档和样例在哪？样例能直接抄吗？
 
-文档就是本仓库；4 个官方样例位于公开的 [`3v-tech/ybbubble-plugin-sample`](https://github.com/3v-tech/ybbubble-plugin-sample) 仓库根目录：`sample-capabilities`、`sample-sidebar-api`、`sample-overlay-voice`、`sample-data-panel`。样例是**官方维护的参考实现，不是 SDK 依赖**，可以直接复制、裁剪、改造；但请改掉 `official.*` ID 与官方署名，删掉不用的权限/代码，不要把 `tools/`、README、演示文案或 mock 数据带进你的插件或发布材料。阅读路线与逐样例说明见[官方样例导览](samples.md)。
+文档就是本仓库；5 个官方样例位于公开的 [`3v-tech/ybbubble-plugin-sample`](https://github.com/3v-tech/ybbubble-plugin-sample) 仓库根目录：`sample-capabilities`、`sample-sidebar-api`、`sample-overlay-voice`、`sample-data-panel`、`sample-react-sidebar`。样例是**官方维护的参考实现，不是 SDK 依赖**，可以直接复制、裁剪、改造；但请改掉 `official.*` ID 与官方署名，删掉不用的权限/代码，不要把 `tools/`、README、演示文案或 mock 数据带进你的插件或发布材料。阅读路线与逐样例说明见[官方样例导览](samples.md)；用 React/Vite 开发见[React/Vite 开发指南](react-vite.md)。
 
 ## 延伸阅读
 

@@ -4,9 +4,9 @@
 
 - 文档站：<https://3v-tech.github.io/ybbubble-plugin-docs/>
 - 插件示例仓库：<https://github.com/3v-tech/ybbubble-plugin-sample>
-- 适用契约：插件 API 1.0（`apiVersion: "1.0"`）· 平台 OpenAPI 1.40.0 · 最后核对 2026-12-27
+- 适用契约：插件 API 1.0（`apiVersion: "1.0"`）· 平台 OpenAPI 1.40.0 · 最后核对 2026-12-28
 
-本文档面向插件开发者，覆盖：入门、插件包与 manifest、Host Bridge API、平台只读 API、权限与安全、本地开发/测试、发布政策、官方样例导览、排障与 FAQ。
+本文档面向插件开发者，覆盖：入门、插件包与 manifest、Host Bridge API、平台只读 API、权限与安全、本地开发/测试、React/Vite 框架开发、发布政策、官方样例导览、排障与 FAQ。
 
 ## 目录结构
 
@@ -16,10 +16,10 @@
 ├─ CONTRIBUTING.md           文档贡献与审核规范
 ├─ mkdocs.yml                MkDocs Material 配置与导航
 ├─ requirements.txt          文档构建依赖
-├─ docs/                     文档正文（Markdown，15 页）
+├─ docs/                     文档正文（Markdown，16 页）
 │  ├─ index.md
 │  ├─ changelog.md
-│  ├─ guide/                 入门、包结构、manifest、本地开发、测试、驻留区与 UI、权限与安全、发布与上下架、样例、排障、FAQ
+│  ├─ guide/                 入门、包结构、manifest、本地开发、测试、React/Vite 开发、驻留区与 UI、权限与安全、发布与上下架、样例、排障、FAQ
 │  └─ reference/             Host Bridge API、平台只读 API
 ├─ scripts/verify_docs.py    文档校验（站内链接、导航、公开边界检查）
 └─ .github/workflows/docs.yml GitHub Actions：校验 + 构建 + 发布 GitHub Pages

@@ -68,7 +68,7 @@ my-plugin/
 
 ### 从官方样例起步
 
-官方样例位于公开仓库 [`3v-tech/ybbubble-plugin-sample`](https://github.com/3v-tech/ybbubble-plugin-sample)，仓库根目录即 4 个样例目录，都是可运行、可读源码的完整插件，建议直接对照：
+官方样例位于公开仓库 [`3v-tech/ybbubble-plugin-sample`](https://github.com/3v-tech/ybbubble-plugin-sample)，仓库根目录即 5 个样例目录，都是可运行、可读源码的完整插件，建议直接对照：
 
 | 样例 | 形态 | 值得参考的模式 |
 |---|---|---|
@@ -76,8 +76,9 @@ my-plugin/
 | `sample-overlay-voice` | 仅置顶浮层 | 语音本地事件、KV 多实例同步、全局热键切换、可选通知、点击穿透下的输入降级 |
 | `sample-data-panel` | 侧栏 + 独立窗口 | 同一份页面服务多个驻留区、ESI 档案补全、收藏/偏好、窗口多开与跨驻留区同步 |
 | `sample-capabilities` | 侧栏 + 窗口 | 5 项系统能力：通知、全局热键、外链、文件选择读取、本地音频 |
+| `sample-react-sidebar` | 仅右侧栏（React + Vite + TypeScript） | 框架工程结构、`base: './'` 相对资源、CSP 友好构建、`host.kv` 保存、无宿主降级、不用表单提交的保存按钮 |
 
-每个样例自带 `README.md`、`tools/build_zip.py`、`tools/check_static.py`（`sample-capabilities` 另带 `tools/gen_audio.py`），用于构建与静态自检；它们不附带自动化测试。它们展示的是一种可靠做法，**不是发布所必需**：你可以只借用 `build_zip.py` 与自检脚本，也可以按自己的项目组织测试。样例导览见 [官方样例导览](samples.md)。
+每个样例自带 `README.md`、`tools/build_zip.py`、`tools/check_static.py`（`sample-capabilities` 另带 `tools/gen_audio.py`），用于构建与静态自检；它们不附带自动化测试。`sample-react-sidebar` 需要 Node.js ≥ 22.12 + npm 先执行 `npm ci && npm run build`，其余 4 个不需要 Node；React/Vite 开发流程见 [React/Vite 开发指南](react-vite.md)。它们展示的是一种可靠做法，**不是发布所必需**：你可以只借用 `build_zip.py` 与自检脚本，也可以按自己的项目组织测试。样例导览见 [官方样例导览](samples.md)。
 
 !!! note "样例 README 与文档不一致时"
     样例 README 按公开口径维护；如个别处与当前客户端行为不一致，**以当前客户端实际行为与本文档为准**：入口是「安装本地插件」，没有「签名上传」，当前主界面也没有窗口/浮层管理面板。权威说明以本文档与 [Host Bridge API](../reference/host-bridge.md) 为准。

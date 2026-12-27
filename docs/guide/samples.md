@@ -1,11 +1,11 @@
 # 官方样例导览
 
-> YBBubble 官方维护了 4 个可运行的插件样例，覆盖侧栏、独立窗口、置顶浮层与主要宿主能力。本页帮你选对阅读顺序、看懂每个样例的 manifest 与代码入口，并把它们构建、自检、安装到客户端里跑起来。
+> YBBubble 官方维护了 5 个可运行的插件样例，覆盖侧栏、独立窗口、置顶浮层、主要宿主能力，以及用 React + Vite + TypeScript 构建插件的完整工程。本页帮你选对阅读顺序、看懂每个样例的 manifest 与代码入口，并把它们构建、自检、安装到客户端里跑起来。
 >
-> **适用版本**：插件 API 1.0 · 2026-12-27 核对
+> **适用版本**：插件 API 1.0 · 2026-12-28 核对
 
 !!! info "样例是什么、不是什么"
-    - 样例是**官方维护的参考实现**，公开在 [`3v-tech/ybbubble-plugin-sample`](https://github.com/3v-tech/ybbubble-plugin-sample)，仓库根目录即 4 个样例目录。可以直接复制、裁剪、改造后作为你自己的插件起点。
+    - 样例是**官方维护的参考实现**，公开在 [`3v-tech/ybbubble-plugin-sample`](https://github.com/3v-tech/ybbubble-plugin-sample)，仓库根目录即 5 个样例目录。可以直接复制、裁剪、改造后作为你自己的插件起点。
     - 样例**不是 SDK 或运行时依赖**：你不需要安装某个 npm 包，也不需要让插件引用样例代码；它们只是当前契约的「活文档」。
     - 以仓库中的**实际源码**与当前文档为准。样例 README 按公开口径维护；如发现与当前客户端行为不一致，以当前文档与客户端实际表现为准。
 
@@ -19,8 +19,9 @@
 | [`sample-sidebar-api`](https://github.com/3v-tech/ybbubble-plugin-sample/tree/main/sample-sidebar-api) | `official.sample-sidebar-api` | 侧栏·账号与角色：账号、权限、角色报告、ESI 档案 | `sidebar` | 3 个平台只读 scope + `notify.send` | 平台只读调用、错误/限流/无权限处理、KV 偏好、主题/紧凑、自动刷新 |
 | [`sample-overlay-voice`](https://github.com/3v-tech/ybbubble-plugin-sample/tree/main/sample-overlay-voice) | `official.sample-overlay-voice` | 置顶 Overlay 语音 HUD：连接/频道/成员、紧凑/展开、多开同步 | `overlay`（`multiOpen`、置顶、点击穿透） | `notify.send` + `hotkey.global`；4 个事件 topic；无平台 scope / origins | 事件驱动 UI、`events.getContext` + 订阅、KV 多实例同步、热键、overlay 交互模式 |
 | [`sample-data-panel`](https://github.com/3v-tech/ybbubble-plugin-sample/tree/main/sample-data-panel) | `official.sample-data-panel` | 角色数据面板：账号、角色、ESI 档案补全、名称速查、收藏 | `sidebar` + `window`（可多开） | 3 个平台只读 scope + `notify.send` | 同一份代码适配多驻留区、`surface.open`、多接口数据编排、收藏/偏好与未保存保护 |
+| [`sample-react-sidebar`](https://github.com/3v-tech/ybbubble-plugin-sample/tree/main/sample-react-sidebar) | `official.sample-react-sidebar` | React 侧栏便签：读取上下文、`host.kv` 保存便签与紧凑偏好、无宿主降级 | `sidebar` | 无（仅默认 `getContext` / `kv`） | React + Vite + TypeScript 工程结构、`base: './'` 相对资源、CSP 友好构建、受控输入与按钮保存、构建/打包/静态自检 |
 
-四个样例的 `origins` 都是 `[]`、都不直连网络、都不接触 token；`platformScopes` 非空的样例只通过 `host.platform.request` 读平台。它们也都不使用 `localStorage` / `sessionStorage` / `IndexedDB`。
+五个样例的 `origins` 都是 `[]`、都不直连网络、都不接触 token；`platformScopes` 非空的样例只通过 `host.platform.request` 读平台。它们也都不使用 `localStorage` / `sessionStorage` / `IndexedDB`。`sample-react-sidebar` 是框架构建类样例：React/Vite/TypeScript 只在构建期使用，运行时仍是静态 `ui/**`，只调用 `host.getContext` 与 `host.kv`。
 
 ## 推荐阅读路线
 
@@ -43,16 +44,22 @@
 第 4 站  sample-data-panel    —— 学会多驻留区与复杂数据编排
            sidebar/window 自适应、surface.open、/me + 角色报告 + ESI 补全 +
            /characters/enrich + /esi/universe/names + 角色报告聚合（需管理权限，403 如实展示）、收藏
+  │
+  ▼
+第 5 站  sample-react-sidebar —— 学会用 React + Vite + TypeScript 构建插件（框架路线）
+           Vite 配置（base './'、outDir 'dist/ui'、无 sourcemap）、Host 最小类型、
+           受控输入 + host.kv 保存、无宿主降级、CSP 友好产物、npm 构建 + 打包自检
 ```
 
 - **时间紧、只想看平台只读**：可以从第 2 站 `sample-sidebar-api` 开始，再按需回看第 1 站的通知/错误处理。
 - **想做浮层或事件驱动界面**：先看第 3 站，再参考第 1 站的热键与能力封装。
 - **想理解完整的数据面板**：按顺序读完前 3 站再读第 4 站；它把多驻留区、多接口、KV、通知与权限错误处理都汇在一起。
+- **想用 React / Vue 等框架**：直接看第 5 站 `sample-react-sidebar` 与 [React/Vite 开发指南](react-vite.md)；先把最小工程跑通，再按需要接入平台只读/通知/事件等能力。
 - 每站读完，建议在自己的插件目录里「照着改一个字段/一个调用」并本地安装验证，而不是只读代码。
 
 ## 公共目录结构
 
-四个样例遵循同一套组织方式（以仓库中的实际目录为准）：
+五个样例遵循同一套 ZIP/清单/静态规则；前四个是手写静态页面，第 5 个（React）多了一层 Vite 构建（以仓库中的实际目录为准）：
 
 ```text
 ybbubble-plugin-sample/
@@ -71,7 +78,15 @@ ybbubble-plugin-sample/
 │  └─ README.md                # 仅仓库内参考；不进入 ZIP
 ├─ sample-capabilities/        # 同类结构；额外带 tools/gen_audio.py 与 ui/assets/*.wav
 ├─ sample-overlay-voice/       # 同类结构
-└─ sample-data-panel/          # 同类结构
+├─ sample-data-panel/          # 同类结构
+└─ sample-react-sidebar/       # React + Vite + TypeScript 构建类样例（结构不同，见下）
+   ├─ manifest.json            # 进入 ZIP
+   ├─ index.html               # Vite 入口（构建为 ui/index.html）
+   ├─ src/**                   # React/TS 源码（不进入 ZIP）
+   ├─ public/icon.svg          # 构建复制到 ui/icon.svg
+   ├─ package.json / package-lock.json / tsconfig.json / vite.config.ts
+   ├─ tools/{build_zip.py, check_static.py}
+   └─ README.md
 ```
 
 | 文件 | 职责 | 你改造时要注意 |
@@ -85,12 +100,15 @@ ybbubble-plugin-sample/
 | `tools/build_zip.py` | 只打包 `manifest.json` + `ui/**`，固定时间戳/权限位，输出 `dist/<样例>.zip` 与 SHA-256 | 保持「只打 manifest + ui」；不要把 README/tools 加进去 |
 | `tools/check_static.py` | 静态自检：CSP、无内联/远程、桥使用面、manifest/ZIP 结构、与源逐字节一致 | 改完代码/权限后先跑；带 `--zip` 才校验构建产物 |
 | `tools/gen_audio.py` | 仅 `sample-capabilities`：重建/校验内置 WAV | 可选；仓库已带生成结果 |
+| `src/**`、`index.html`、`vite.config.ts`、`package.json` | 仅 `sample-react-sidebar`：React + Vite + TypeScript 源码与构建配置 | 不进入 ZIP；`npm run build` 输出到 `dist/ui/**`，再由 `build_zip.py` 映射为 `ui/**` |
+| `dist/ui/**` | 仅 `sample-react-sidebar`：Vite 构建产物（`index.html` + `assets/**` + `icon.svg`） | 不进入仓库；`build_zip.py` 只从这里与 `manifest.json` 取材 |
 
 ## 构建、自检与本地安装
 
 ### 环境
 
 - **Python 3**（`build_zip.py` / `check_static.py` / `gen_audio.py` 只用标准库，无需 `pip install`）。
+- **Node.js ≥ 22.12 + npm**：仅 `sample-react-sidebar` 构建时需要（`npm ci` / `npm run build`）；其余 4 个样例不需要 Node。
 - **YBBubble 桌面客户端**：用于真实安装与运行。
 - 浏览器（Chrome/Edge 等）仅用于可选的静态预览；样例本身不附带自动化测试脚本。
 
@@ -116,8 +134,22 @@ python tools/check_static.py --zip dist/sample-sidebar-api.zip
 | `sample-sidebar-api` | `python tools/build_zip.py` | `dist/sample-sidebar-api.zip` |
 | `sample-overlay-voice` | `python tools/build_zip.py` | `dist/sample-overlay-voice.zip` |
 | `sample-data-panel` | `python tools/build_zip.py` | `dist/sample-data-panel.zip` |
+| `sample-react-sidebar` | `npm ci && npm run typecheck && npm run build && python tools/build_zip.py` | `dist/sample-react-sidebar.zip`（静态检查同样带 `--zip`） |
 
 `build_zip.py` 支持 `--out <路径>` 自定义输出，`--quiet` 只写文件不打印条目。`dist/` 不会进入 ZIP。
+
+`sample-react-sidebar` 构建与自检完整命令：
+
+```powershell
+cd sample-react-sidebar
+npm ci
+npm run typecheck
+npm run build
+python tools/build_zip.py
+python tools/check_static.py --zip dist/sample-react-sidebar.zip
+```
+
+它的 `check_static.py` 会同时检查源码、`dist/ui/**` 与 ZIP（因此必须先 `npm run build`）；其余 4 个样例的检查对象是源码与 ZIP。
 
 可选补充（仅 `sample-capabilities`）：
 
@@ -129,12 +161,12 @@ python tools/gen_audio.py --check
 
 ### 自检能证明什么、不能证明什么
 
-- `check_static.py` 面向源码与包结构：CSP meta 与内联/远程资源、表单提交依赖（`type="submit"` / `submit` 监听等）与按钮 `type`、桥使用面、manifest 与 ZIP 只含允许条目、与源文件一致等。
+- `check_static.py` 面向源码与包结构：CSP meta 与内联/远程资源、表单提交依赖（`type="submit"` / `submit` 监听等）与按钮 `type`、桥使用面、manifest 与 ZIP 只含允许条目、与源文件一致等。`sample-react-sidebar` 的检查还会验证 Vite 配置（`base: './'` 等）、构建产物 HTML 的相对资源与 CSP meta、JS/CSS 高危调用，以及 ZIP 与 `dist/ui/**` 逐字节一致。
 - 它**不能替代真实客户端验收**：真实宿主的能力门禁、平台登录与权限、热键/通知、窗口/浮层、安装与更新，需要在正式客户端中验证。建议流程见[构建、校验与测试](testing.md)与[本地开发与安装](local-development.md)。
 
 ### 安装到客户端
 
-1. 先完成构建，得到 `dist/<样例>.zip`。
+1. 先完成构建，得到 `dist/<样例>.zip`（`sample-react-sidebar` 请先执行 `npm ci && npm run build`）。
 2. 打开 YBBubble 客户端 → **插件页 → 已安装 → 安装本地插件**。弹窗默认「本地 ZIP」；选择该 ZIP 后点「下一步」（本页以本地 ZIP 为例；弹窗顶部也可切换「远端 URL」）。
 3. 选择步骤警告标题为「本地插件为未认证来源」，正文为「无法确认来源与安全性，请仅安装你信任的来源。」。校验后进入确认步骤，标题为「确认安装未认证插件」：**不重复显示未认证警告**，会展示名称、版本、发布者、简介（只显示一行，超出用省略号，完整内容可悬停查看）与实际权限；首次安装不显示覆盖提示，已安装同 ID 时显示「已安装 vX；继续将覆盖为 vY，并保留现有数据。」。勾选「我已知晓：该插件为未认证来源，安装或覆盖现有版本的风险由我自行承担。」后点击「我已知晓风险，继续安装」确认安装（按钮还有「取消」/「返回重新选择」）。
 4. 样例是本地未签名包，来源徽标显示「未认证」是正常现象；它不会出现在市场，也不经过平台签名。
@@ -291,13 +323,63 @@ python tools/gen_audio.py --check
 - 角色报告聚合、`enrich`、`universe/names` 都是可选的加分功能：先保证 `/me` + 角色列表 + 偏好/收藏可用，再逐项接入；每接一个接口都确认 scope 已声明且用户确实有权限。
 - 严格区分「用户无权限（403）」「未登录（401）」「限流（429）」「网络/超时」；403 不应触发重试循环或空数据伪装。
 - 平台数据不要整份落到 KV 或 `localStorage`；样例只存偏好/收藏/刷新时间。收藏与偏好用 KV 并处理 `kv.onChange` 的自写不回推。
-- 这是四个样例里最复杂的一个；建议先读完前三个，再按「`core.js` 数据层 → `app.js` 渲染 → 客户端验收」的顺序拆解。
+- 这是前四个纯静态样例里最复杂的一个；建议先读完前三个，再按「`core.js` 数据层 → `app.js` 渲染 → 客户端验收」的顺序拆解。如果你想用 React 等框架，直接看下一站的 `sample-react-sidebar` 与 [React/Vite 开发指南](react-vite.md)。
+
+## sample-react-sidebar · React 侧栏便签 {: #react-sidebar }
+
+**用途**：一个用 **React 19 + Vite 7 + TypeScript** 构建的右侧栏便签：展示当前驻留区与实例上下文，把便签文本与「紧凑模式」偏好保存到 `host.kv`，重新打开后自动回填；演示框架类插件如何把运行期打进 `ui/**`、满足静态包规则与冻结 CSP。不调用平台数据、不直连网络、不接触 token。
+
+### manifest 要点
+
+| 字段 | 值 / 说明 |
+|---|---|
+| `id` / `name` / `version` | `official.sample-react-sidebar` / React 样例 · 侧栏便签 / `1.0.0` |
+| `surfaces` | 仅 `sidebar: [{id:"main", title:"侧栏便签"}]` |
+| `platformScopes` / `capabilities` / `events` / `hotkeys` / `origins` | 均为 `[]`（只用默认的 `host.getContext` 与 `host.kv`；CSP `connect-src 'none'`） |
+| `settings.schema` | 仅声明语义：`note`（string，≤ 500 字）、`compact`（boolean）；实际 KV 键：`note.state.v1` |
+
+### 适合读的代码点
+
+- `vite.config.ts`：`base: "./"`（侧栏 `iframe` 挂在 `/__iframe/<token>/ui/` 下，绝对 `/assets/...` 会 404）、`build.outDir: "dist/ui"`、`sourcemap: false`、`modulePreload: { polyfill: false }`（WebView2 原生支持 modulepreload，关闭旧回退逻辑以免它用 `fetch` 触碰 `connect-src 'none'`）。
+- `index.html`：CSP meta 与冻结 CSP（无 `origins`）逐项一致；只有 `<script type="module" src="./src/main.tsx">`，无内联脚本/事件、无远程资源。构建后由 Vite 变为外链 `./assets/index-*.js` 与 `./assets/index-*.css`（实测无内联脚本）。
+- `src/host.ts`：按 [Host Bridge API](../reference/host-bridge.md) 手写的最小 TypeScript 类型（平台当前不提供 npm 类型包），`getHost()` 在普通浏览器中返回 `undefined`。
+- `src/state.ts`：纯函数——`normalizeNoteState` 防御式归一化 KV 数据、`isDirty` 判断未保存修改、`describeError` 把宿主错误码转成受控短文案。
+- `src/App.tsx`：
+  - 启动时 `getContext()` + `kv.get("note.state.v1")`，处理加载中 / 已就绪 / 无宿主 / 读取失败（可重试）四种状态；
+  - 受控 `<textarea>` 与 `<input type="checkbox">`；**保存/清空都是普通 `<button type="button">` + `onClick`**，保存经 `kv.set` 写入并更新「已保存 / 未保存 / 保存中 / 保存失败」状态；不使用 `<form>`、`type="submit"` 或 `onSubmit`；
+  - 无宿主时显示「未检测到插件宿主」并禁用保存；普通浏览器仍可看布局与样式；不调用 `alert` / `confirm`（侧栏 sandbox 无 `allow-modals`）。
+- `src/styles.css`：深/浅色（`prefers-color-scheme`）、流式宽度（约 320px 起可用）、紧凑模式；不加载远程字体或样式。
+- `tools/build_zip.py`：只收 `manifest.json` + `dist/ui/**`（映射为 ZIP 内 `ui/**`），固定时间戳/权限位，打印 SHA-256；不把 `src/`、`node_modules/`、`package.json`、`vite.config.ts`、`tools/` 带入 ZIP。
+- `tools/check_static.py`：源码（Vite 配置、禁止写法、按钮 `type`）+ 构建产物 `dist/ui/**`（CSP meta、相对资源、JS/CSS 高危调用）+ ZIP（顶层仅 `manifest.json` + `ui/**`、与 `dist/ui/**` 逐字节一致）。
+
+### 构建与自检
+
+需要 **Node.js ≥ 22.12 + npm**（仅构建期；运行期仍是静态 `ui/**`）与 Python 3：
+
+```powershell
+cd sample-react-sidebar
+npm ci
+npm run typecheck
+npm run build
+python tools/build_zip.py
+python tools/check_static.py --zip dist/sample-react-sidebar.zip
+```
+
+浏览器静态预览（无宿主降级）：`python -m http.server 8765 --directory dist/ui` 后打开 `http://127.0.0.1:8765/`。真实 KV 读写与侧栏生命周期必须在客户端验收。
+
+### 改造建议
+
+- 复制整个目录作为你的 React 插件起点；修改 `manifest.json` 的 `id` / `name` / `version` / `description` / `author` / `icon`，不要沿用 `official.*` ID 与官方署名。
+- 保留 `base: './'`、`outDir: 'dist/ui'`、`sourcemap: false`、`modulePreload.polyfill: false`；不要开启 `build.manifest`（会生成隐藏的 `.vite/manifest.json`）；不要把源码/依赖/配置文件打进 ZIP。
+- 保留「先探测宿主、再调用」与 KV 数据归一化；持久化用 `host.kv`，不要用 `localStorage` / `sessionStorage` / `IndexedDB`；侧栏切走会被卸载，状态要保存后再离开。
+- 需要平台只读数据、通知、热键、窗口/浮层时，按对应文档扩展 `manifest` 与 `src/host.ts` 类型；平台数据走 `host.platform.request` 并声明对应只读 scope；只声明实际用到的能力。
+- 升级 React / Vite / TypeScript 后先重跑 `npm run typecheck`、`npm run build`、`python tools/check_static.py --zip ...`，再在客户端验收；完整说明见 [React/Vite 开发指南](react-vite.md)。
 
 ## 改造与复用建议（通用）
 
 1. **复制目录，改身份**：把样例目录（如 `sample-sidebar-api/`）复制成你自己的项目，修改 `manifest.json` 的 `id`、`name`、`version`、`description`、`author`、`icon` 等；不要沿用 `official.*` ID 或官方样例名称发布自己的插件。
 2. **删掉不用的声明与代码**：只保留实际用到的 `surfaces`、`capabilities`、`platformScopes`、`events`、`hotkeys`、`origins`；同步删掉没用到的按钮/日志/测试。权限越少，用户越信任。
-3. **保持纯静态与 CSP 干净**：继续用 `ui/index.html` + 本地脚本/样式；不要引入运行时 CDN、内联脚本、远程字体；若要使用框架，构建后把运行时打进 `ui/`。
+3. **保持纯静态与 CSP 干净**：继续用 `ui/index.html` + 本地脚本/样式；不要引入运行时 CDN、内联脚本、远程字体；若要使用框架，构建后把运行时打进 `ui/`——React + Vite + TypeScript 的可运行模板见 `sample-react-sidebar` 与 [React/Vite 开发指南](react-vite.md)。
 4. **保留 core/app 分层与错误归一化**：纯逻辑放 `core.js`（可在 Node 里自己测），DOM 放 `app.js`；所有宿主调用集中封装，错误显示成用户能懂的文案，不把原始错误对象直接渲染。
 5. **清掉开发痕迹**：样例里的演示文案、mock 数据、截图、测试日志不要复制进你的插件、README 或发布材料。公开说明以本仓库文档为准。
 6. **重新自检**：替换素材/代码后运行 `python tools/build_zip.py` 与 `python tools/check_static.py --zip dist/<你的包>.zip`；检查 ZIP 只含 `manifest.json` + `ui/**`；在真实客户端重新安装并验收。
@@ -307,6 +389,7 @@ python tools/gen_audio.py --check
 
 - [5 分钟写出第一个插件](getting-started.md)：从零做出可安装的最小插件。
 - [构建、校验与测试](testing.md) 与 [本地开发与安装](local-development.md)：完整自检与本地验收流程。
+- [React/Vite 开发指南](react-vite.md)：用 React + Vite + TypeScript 构建插件的工程结构、CSP 约束、打包与自检。
 - [Host Bridge API](../reference/host-bridge.md) 与 [平台只读 API](../reference/platform-api.md)：样例中每个调用对应的契约。
 - [界面与驻留区](surfaces-and-ui.md)：sidebar / window / overlay 的声明与行为。
 - [权限、安全与沙箱](permissions-and-security.md)：每个样例为什么声明这些权限、如何最小化。

@@ -292,7 +292,7 @@ document.getElementById("btn-save-prefs").addEventListener("click", async functi
 
 - 在 `ui/` 里搜索 `type="submit"`、`addEventListener("submit"`、`onsubmit`、`form.submit()`、`requestSubmit()`：命中就改成按钮 `click`。
 - 每个 `<button>` 都显式写 `type="button"`：`<form>` 内不写 `type` 的按钮默认就是 `submit`。只想借用表单样式时，更简单的做法是改用 `<div>` / `<section>` 承载布局。
-- 官方样例的 `tools/check_static.py` 会检查表单提交依赖与按钮 `type`；`sample-sidebar-api` 的「保存设置」、`sample-data-panel` 的保存按钮都是 `<button type="button">` + `click`。
+- 官方样例的 `tools/check_static.py` 会检查表单提交依赖与按钮 `type`；`sample-sidebar-api` 的「保存设置」、`sample-data-panel` 的保存按钮都是 `<button type="button">` + `click`；`sample-react-sidebar` 用 React 受控输入 + `<button type="button" onClick>` 保存便签（见 [React/Vite 开发指南](react-vite.md)）。
 
 !!! note "浏览器静态预览不能替代客户端验收"
     静态预览没有真实客户端的响应头 CSP 与侧栏 iframe sandbox；即使预览里能提交，也不代表客户端可用。修改后请重新打包并在客户端里验证「点击保存 → 状态更新 → 重载后仍保留」。

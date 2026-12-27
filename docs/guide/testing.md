@@ -16,7 +16,7 @@
 | ④ 真实客户端验收 | 每个版本发布前 | 安装/覆盖/启用/停用/卸载、权限门、真实平台数据、事件、窗口/浮层、通知/热键等系统能力 | —（这是最终依据） |
 
 !!! tip "官方样例是现成的参考实现"
-    4 个官方样例（`sample-sidebar-api`、`sample-capabilities`、`sample-overlay-voice`、`sample-data-panel`）都带有 `tools/build_zip.py` 与 `tools/check_static.py`，可作为打包与静态自检的现成参考；它们**不附带自动化测试**。本页的单测与 mock 做法供你按自己的项目需要搭建；不需要照搬，也不是发布所必需。见 [官方样例导览](samples.md)。
+    5 个官方样例（`sample-sidebar-api`、`sample-capabilities`、`sample-overlay-voice`、`sample-data-panel`、`sample-react-sidebar`）都带有 `tools/build_zip.py` 与 `tools/check_static.py`，可作为打包与静态自检的现成参考；它们**不附带自动化测试**。前四个是手写静态页面；`sample-react-sidebar` 是 React + Vite + TypeScript 构建类样例，需要先 `npm ci && npm run build`，其 `check_static.py` 还会检查 `dist/ui/**` 构建产物（用法见 [React/Vite 开发指南](react-vite.md)）。本页的单测与 mock 做法供你按自己的项目需要搭建；不需要照搬，也不是发布所必需。见 [官方样例导览](samples.md)。
 
 ## 1. ZIP 与 manifest 静态自检
 

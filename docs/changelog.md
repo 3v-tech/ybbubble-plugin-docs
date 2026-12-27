@@ -2,7 +2,16 @@
 
 > 本页记录 YBBubble 插件开发文档与**公开插件契约口径**的变化：新增/调整了哪些规则、哪些旧机制不再适用、每页最后核对日期。它不是内部发布日志，也不包含平台内部实现、部署信息或验收数据。
 >
-> **适用版本**：插件 API 1.0 · 2026-12-27 核对（平台 OpenAPI 1.40.0）
+> **适用版本**：插件 API 1.0 · 2026-12-28 核对（平台 OpenAPI 1.40.0）
+
+## 2026-12-28 · 新增 React/Vite 开发指南、第 5 个官方样例与 AI 辅助开发提示
+
+- 新增 [React/Vite 开发指南](guide/react-vite.md)：说明框架只在构建阶段使用、最终仍输出静态 `ui/**`；给出 React 19 + Vite 7 + TypeScript 的目录结构、`vite.config.ts`（`base: './'`、`outDir: 'dist/ui'`、关闭 sourcemap 与 modulepreload polyfill）、`manifest.json`、最小 Host Bridge 类型、受控输入 + 按钮保存（不使用表单提交）、CSP 对照表、开发/预览/打包自检与常见坑。适合想在插件里使用 React、Vue 等框架的作者。
+- 官方样例仓库新增第 5 个样例 `sample-react-sidebar`（React + Vite + TypeScript 侧栏便签）：演示 `host.getContext` / `host.kv`、无宿主降级、紧凑偏好与便签持久化；仓库提供 `npm ci` / `npm run typecheck` / `npm run build` / `build_zip.py` / `check_static.py`，CI 增加对应校验任务。原 4 个手写静态样例保持不变。
+- [首页](index.md) 顶部新增「用 AI 辅助开发？先克隆文档仓 + 样例仓」提示：给出两个公开仓库的克隆命令与可直接复用的提示词，建议让 AI 先阅读文档与样例再写代码。
+- 修复首页快捷卡片未渲染 Markdown 的问题（启用 `md_in_html`），首页入口卡片与文档地图正常显示链接。
+- 同步更新 [官方样例导览](guide/samples.md)、[构建、校验与测试](guide/testing.md)、[本地开发与安装](guide/local-development.md)、[常见问题 FAQ](guide/faq.md)、导航与样例仓库 README；当前官方样例共 5 个。
+- 本页「2026-12-27」各节保留为当时的历史记录。
 
 ## 2026-12-27 · 首版文档
 
