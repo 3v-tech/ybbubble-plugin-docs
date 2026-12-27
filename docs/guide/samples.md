@@ -129,7 +129,7 @@ python tools/gen_audio.py --check
 
 ### 自检能证明什么、不能证明什么
 
-- `check_static.py` 面向源码与包结构：CSP meta 与内联/远程资源、桥使用面、manifest 与 ZIP 只含允许条目、与源文件一致等。
+- `check_static.py` 面向源码与包结构：CSP meta 与内联/远程资源、表单提交依赖（`type="submit"` / `submit` 监听等）与按钮 `type`、桥使用面、manifest 与 ZIP 只含允许条目、与源文件一致等。
 - 它**不能替代真实客户端验收**：真实宿主的能力门禁、平台登录与权限、热键/通知、窗口/浮层、安装与更新，需要在正式客户端中验证。建议流程见[构建、校验与测试](testing.md)与[本地开发与安装](local-development.md)。
 
 ### 安装到客户端
@@ -208,6 +208,7 @@ python tools/gen_audio.py --check
   - `sanitizePrefs` / `validatePrefsDraft` / `normalizeRefreshSeconds` / `normalizeKvChange`：偏好校验、刷新间隔夹值、KV 变更归一化。
   - `notifySkipLabel`：把 `MASTER_DISABLED` / `DND` / `PLUGIN_DISABLED` 当正常结果展示。
 - `ui/app.js`：自动刷新与手动刷新、登录失效暂停刷新、429 倒计时/顺延、空态、错误态、`kv.onChange` 同步其他驻留区；演示手动查询角色报告聚合时对 403 如实提示（不自动调用、不翻页、不绕过）。
+- **保存设置**：`ui/index.html` 的按钮是 `<button id="btn-save-prefs" type="button">`，`ui/app.js` 用 `btnSavePrefs.addEventListener("click", onSavePrefs)` 监听点击，`onSavePrefs` 通过 `readFormDraft()` 读取 `select` / `checkbox` 的值并经 `host.kv.set` 写入；即保存设置使用 `<button type="button">` + `click` 写入 KV，**不使用表单提交**（CSP `form-action 'none'`，侧栏 iframe 也无 `allow-forms`）。不要改成 `<form>` 提交、`type="submit"` 或 `submit` 监听；详见[保存/提交类交互](troubleshooting.md#form-submit)。
 
 ### 改造建议
 
@@ -215,7 +216,7 @@ python tools/gen_audio.py --check
 - 保留「宿主错误 reject」与「上游非 2xx resolve `{status, data}`」两条错误路径的区分；不要把 403 当空列表，不要把 401 当网络错误重试。
 - 403 可能来自用户真实权限不足（例如角色报告聚合需管理权限、仅橙/黄马可读），即使 scope 已授权也会发生；UI 要如实展示权限不足。
 - 请求预算：自动刷新间隔别太小（样例非零最小 15 秒）；尊重 `RATE_LIMITED` 的 `retryAfter`；上游 429 也要退避。
-- 偏好继续放 `host.kv`（并保留 `kv.onChange` 自己的写入不回推的处理）；不要改成 `localStorage`。
+- 偏好继续放 `host.kv`（并保留 `kv.onChange` 自己的写入不回推的处理）；不要改成 `localStorage`。保存交互保持 `<button type="button">` + `click`，不要改成表单提交。
 
 ## sample-overlay-voice · 置顶语音 HUD {: #overlay-voice }
 

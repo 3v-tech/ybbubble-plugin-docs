@@ -206,6 +206,7 @@ CSP `meta` 在静态预览时也会生效：内联脚本、远程资源同样会
   ```
 
 - **没有内联脚本**：`<script>...</script>` 里的代码、`onclick="..."`、`javascript:` URL、`eval`、`new Function` 都不会执行/被拦截。脚本写成 `./app.js` 等本地文件，用 `<script src="./app.js" defer>` 或 `type="module"` 引入。
+- **保存/提交类交互**：冻结 CSP 含 `form-action 'none'`，侧栏 iframe 的 `sandbox` 也没有 `allow-forms`，所以不要用 `<form>` 提交、`type="submit"` 或 `submit` 事件监听做「保存」。改用 `<button type="button">` + `click` 监听，用 JS 读取输入框/下拉框/复选框的值；不要依赖 Enter 提交。详见[保存/提交类交互](troubleshooting.md#form-submit)。
 - **样式**：`style-src` 允许 `'unsafe-inline'`，所以内联 `<style>` 与 `style="..."` 可用；但不要加载远程 CSS、远程字体或 `@import` 远程地址。字体用系统字体栈或本地字体文件（`font-src 'self' data:`）。
 - **资源用相对路径**：`./styles.css`、`./app.js`、`./assets/chime.wav`。不要用 `/app.js`（会指向插件源根而非 `ui/`）、不要用 `../`（越界）、不要加载远程图片/字体/脚本（`img-src`/`font-src`/`script-src` 都不放行远程）。
 - **网络**：默认 `connect-src 'none'`，页面不能 `fetch`/XHR/WebSocket/EventSource。平台数据走 `host.platform.request`；确实要直连的外部服务才声明 `origins`，并保持页面 `meta` CSP 的 `connect-src` 与之一致（或省略 `meta`）。`origins` 只放行 `connect-src`，不会放行远程脚本/图片/样式/字体。
@@ -248,6 +249,7 @@ CSP `meta` 在静态预览时也会生效：内联脚本、远程资源同样会
 | 按钮/输入框全部禁用 | 检查 `hasRequiredHost` 之类的探测逻辑：宿主存在时才会启用；或旧宿主缺少方法（`NOT_IMPLEMENTED`）时禁用并提示升级。 |
 | 覆盖安装后还是旧界面 | 确认重新打包并选择了新 ZIP；覆盖后需重新点开 rail 图标/重开窗口。刷新 DevTools 不一定有效——重新打开界面才会重新加载。 |
 | 数据没保存 / 多窗口不同步 | 是否用了 `localStorage` 而不是 `host.kv`？写 KV 成功后当前页面不会收到自己的 `kv.onChange`，要自己更新 UI；其它窗口/侧栏才需要监听 `onChange`。 |
+| 点击保存没反应 / 状态一直「未保存」/ KV 没写入 | 是否用了 `<form>` 提交、`type="submit"` 或 `submit` 监听？CSP `form-action 'none'` 与侧栏无 `allow-forms` 会拦截；改用 `<button type="button">` + `click`，见[保存/提交类交互](troubleshooting.md#form-submit)。 |
 | 通知没弹出来 | 是否声明了 `notify.send` 能力？是否被用户总开关/勿扰/单插件开关跳过（`{skipped:true}` 是正常的）？详见 [Host Bridge API](../reference/host-bridge.md)。 |
 | 外链点不开 | 是否用了 `<a href>`？改用 `host.openExternal` 并声明 `external.open`。 |
 | 平台调用 403/429 | 先看 `status`（上游）还是 `code`（宿主）：`SCOPE_NOT_GRANTED`/`RATE_LIMITED` 是宿主拒绝；上游 403 是当前用户真实权限不足。见 [平台只读 API](../reference/platform-api.md)。 |

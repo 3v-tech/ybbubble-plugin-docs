@@ -54,6 +54,15 @@
 | [常见问题 FAQ](guide/faq.md) | 发布、能力、网络、存储、兼容与反馈问答 |
 | 文档变更记录（本页） | 公开变更、废弃项、维护规则、最后核对日期 |
 
+## 2026-12-27 · 文档更新：保存/提交类交互不要依赖表单提交
+
+补充「插件页面不能用 `<form>` 提交来保存」的作者指引，并让文档与官方样例保持一致：
+
+- [错误码与排障](guide/troubleshooting.md#form-submit)：新增「点击『保存』无反应 / 偏好一直未保存」条目，说明现象、原因（冻结 CSP `form-action 'none'`，侧栏 iframe 的 `sandbox` 也不含 `allow-forms`）与正确写法，附纯 DOM 最简示例。
+- [权限、安全与沙箱](guide/permissions-and-security.md#sandbox-csp)：在冻结 CSP 中补充 `form-action 'none'` 对页面内保存交互的影响，并在「常见误用与修复」中给出修复方式。
+- [官方样例导览](guide/samples.md#sidebar-api)：注明 `sample-sidebar-api` 的「保存设置」使用 `<button type="button">` + `click` 写入 KV，不使用表单提交；四个样例的静态检查会拦截对表单提交的依赖。
+- [本地开发与安装](guide/local-development.md) 与 [界面与驻留区](guide/surfaces-and-ui.md)：补充同一提醒与排障入口。
+
 ## 已废弃 / 不适用（截至 2026-12-27）
 
 以下旧机制、旧说法或旧界面**不再适用**；旧资料（含早期草案、旧截图、旧 README 片段）如与本页冲突，以当前文档与正式客户端/平台实际行为为准。

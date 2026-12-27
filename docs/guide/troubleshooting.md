@@ -17,6 +17,7 @@
 | 本地安装点「下一步」就失败 / 安装弹窗报错 | 先跑 `tools/check_plugin.py`；查 ZIP 结构、`manifest.json`、entry 是否存在 | [安装失败](#install-failed) |
 | 安装弹窗一直要求确认 / 按钮不可用 | 是否勾选风险确认；是否提示覆盖 | [本地安装确认与覆盖](#local-install-confirm) |
 | 页面空白、黑屏、样式全丢、按钮无反应 | 控制台/CSP、脚本路径、entry、是否在客户端 | [运行异常](#runtime) |
+| 点击「保存设置」无反应、一直显示「未保存」、KV 未写入 | 是否用 `<form>` 提交、`type="submit"` 或 `submit` 监听保存；CSP `form-action 'none'` 与侧栏无 `allow-forms` 会拦截 | [保存/提交类交互](#form-submit) |
 | `window.ybbubbleHost` 是 `undefined` | 是否在客户端中、插件是否启用 | [宿主未注入](#host-missing) |
 | 能力/平台调用失败 | 先看 `code`，再看 `details.reason`；区分宿主拒绝与上游 403 | [权限与平台调用](#permissions) |
 | 通知没弹 / 弹得不对 | 是否返回 `skipped:true`（正常） | [通知被跳过](#notify) |
@@ -78,7 +79,7 @@ python tools/check_plugin.py dist/my-plugin.zip
     - 远程图片/音频 → `img-src` / `media-src` 只有 `'self' data: blob:` → 随包提供；远程图片可 `fetch` 后转 `blob:` URL（需 `origins` 且对方允许 CORS）。
     - `fetch` / XHR 到未声明来源 → 被 `connect-src` 拦截 → 声明精确 `origins`，或改用 `host.platform.request` / `host.openExternal`。
     - 已声明 `origins` 但 HTML 的 CSP `meta` 仍写 `connect-src 'none'` → 响应头与 meta 取交集，`fetch` 仍被拦 → 同步改 meta 的 `connect-src`，或删掉 meta 由响应头兜底。
-    - `<iframe>` / `<object>` / `<embed>` / Web Worker / 表单提交 / `<base>` → 被 `frame-src` / `object-src` / `worker-src` / `form-action` / `base-uri` 的 `'none'` 拦截 → 不要用这些元素；用普通 DOM。
+    - `<iframe>` / `<object>` / `<embed>` / Web Worker / 表单提交 / `<base>` → 被 `frame-src` / `object-src` / `worker-src` / `form-action` / `base-uri` 的 `'none'` 拦截 → 不要用这些元素；保存/提交类交互用普通按钮 `click`，见[保存/提交类交互](#form-submit)。
 5. **JS 运行时异常**：脚本路径 404、`window.<Core>` 未定义、DOM id 拼错、在元素尚未存在时查询。开发阶段用浏览器静态预览 + 控制台或自建 mock 的未捕获异常统计定位；mock 能跑通不代表真实宿主行为完全一致。
 6. **侧栏里访问 `window.parent` / `window.top` / 宿主 DOM**：侧栏是跨源沙箱 iframe，会被浏览器拦截；只用 `window.ybbubbleHost`，不要写 `postMessage` 与宿主通信（桥脚本已透明代理）。
 7. **overlay 点击无反应**：`overlay` 默认 `click-through`（点击穿透），页面收不到鼠标/键盘，这是设计而非 bug。要么用全局热键/宿主提供的交互模式切换，要么先改 `interaction.default` 为 `interactive` 再验证；页面本身读不到当前交互模式，不要显示「当前可交互」之类的硬状态。
@@ -225,12 +226,64 @@ python tools/check_plugin.py dist/my-plugin.zip
 - 客户端普通用户只安装/更新到市场最新版本；没有版本选择、版本固定/回滚或历史版本列表。
 - 作者没有自助上下架/查看审核状态的入口；状态以官方团队反馈为准。
 
+## 点击「保存」无反应 / 偏好一直未保存 {: #form-submit }
+
+**现象**：点击「保存设置」后界面没有反应，状态一直显示「未保存」，重新打开后偏好丢失；`host.kv` 里没有写入，页面可能没有任何错误提示。按 Enter 提交或调用 `form.submit()` 同样无效。
+
+**原因**：所有驻留区的插件页面（`sidebar` / `window` / `overlay`）响应都带**冻结 CSP**，其中 `form-action 'none'` 禁止表单提交；侧栏页面还运行在 `sandbox="allow-scripts allow-same-origin"` 的 iframe 中，**没有 `allow-forms`**。因此：
+
+- `<button type="submit">` / `<input type="submit">` 触发的 `<form>` 提交被浏览器拦截；
+- `form.addEventListener("submit", ...)` 收不到可用的提交事件，`form.submit()` / `form.requestSubmit()` 也不能作为保存路径；
+- 在表单里按 Enter 提交同样不可用。
+
+输入框、下拉框、复选框本身没有坏，仍可正常输入/选择——只是不能靠表单提交把值交出来。
+
+**正确做法**：把「保存」做成普通按钮，用 `click` 监听，自己用 JS 读取输入控件的值，再写 `host.kv` 或调用其他宿主能力；成功/失败都更新状态文案。`<form>` 最多作为本地布局容器（不要写 `action`），不要放 `type="submit"` 控件或监听 `submit` 事件，也不要依赖 Enter 提交。`sample-sidebar-api` 的「保存设置」就是这个写法：`<button id="btn-save-prefs" type="button">` + `btnSavePrefs.addEventListener("click", onSavePrefs)`，输入值由 `readFormDraft()` 读取后经 `host.kv.set` 写入。
+
+最简正确示例（纯 DOM，无第三方库；输入控件的值由 JS 读取）：
+
+```html
+<label for="pref-theme">主题</label>
+<select id="pref-theme">
+  <option value="auto">跟随系统</option>
+  <option value="light">浅色</option>
+  <option value="dark">深色</option>
+</select>
+
+<button id="btn-save-prefs" type="button">保存设置</button>
+<span id="settings-status" role="status" aria-live="polite"></span>
+```
+
+```js
+// ui/app.js：本地外部脚本（CSP 不允许内联脚本）
+document.getElementById("btn-save-prefs").addEventListener("click", async function () {
+  var theme = document.getElementById("pref-theme").value;
+  var status = document.getElementById("settings-status");
+  try {
+    await window.ybbubbleHost.kv.set("prefs.v1", { theme: theme });
+    status.textContent = "已保存";
+  } catch (error) {
+    status.textContent = "保存失败，请重试";
+  }
+});
+```
+
+**自查清单**：
+
+- 在 `ui/` 里搜索 `type="submit"`、`addEventListener("submit"`、`onsubmit`、`form.submit()`、`requestSubmit()`：命中就改成按钮 `click`。
+- 每个 `<button>` 都显式写 `type="button"`：`<form>` 内不写 `type` 的按钮默认就是 `submit`。只想借用表单样式时，更简单的做法是改用 `<div>` / `<section>` 承载布局。
+- 官方样例的 `tools/check_static.py` 会检查表单提交依赖与按钮 `type`；`sample-sidebar-api` 的「保存设置」、`sample-data-panel` 的保存按钮都是 `<button type="button">` + `click`。
+
+!!! note "浏览器静态预览不能替代客户端验收"
+    静态预览没有真实客户端的响应头 CSP 与侧栏 iframe sandbox；即使预览里能提交，也不代表客户端可用。修改后请重新打包并在客户端里验证「点击保存 → 状态更新 → 重载后仍保留」。
+
 ## 数据丢失 / 偏好不生效 {: #data }
 
 | 现象 | 可能原因 | 处理 |
 |---|---|---|
 | 换账号 / 重新登录后偏好像「丢了」 | `host.kv` 按「插件 ID + 当前账号」隔离；guest 与登录账号是两个命名空间，切换账号读到的是对应账号的数据 | 这是设计行为；需要跨账号共享的数据不要放 KV；可在 UI 说明；不要把 guest 数据当登录账号数据 |
 | 重启客户端后偏好没了 | 偏好只存在页面内存；或用了 `localStorage`/`sessionStorage` 被清理；或 KV 写入失败未处理 | 用 `host.kv.set` 并等待成功；读不到时回退默认值；检查宿主返回的错误；浏览器存储只做临时缓存 |
+| 点「保存设置」一直显示未保存 / 偏好没写入 | 用 `<form>` 提交、`type="submit"` 或 `submit` 监听保存，被 CSP `form-action 'none'`（侧栏 iframe 还无 `allow-forms`）拦截 | 改用 `<button type="button">` + `click`，输入值由 JS 读取；见[保存/提交类交互](#form-submit) |
 | 卸载重装后收藏/文件没了 | 卸载时勾选了「同时清除插件数据（清除后无法恢复）」；或之前写入的是浏览器存储 | 默认卸载保留数据；勾选清除会同时删 `host.kv` 与 `host.fs`；浏览器存储本来就不受管理且不保证保留 |
 | 点击「卸载」后数据还在 | 默认保留数据——这是预期；当前客户端没有单独「清数据」按钮 | 需要清空时，卸载时勾选同时清除；或插件 UI 调 `host.kv.clear()` / `host.fs.delete(...)`；或卸载后重装并勾选清除 |
 | 多个窗口/侧栏不同步 | 只改了本地状态没写 KV；或没订阅 `kv.onChange`；注意「自己写入不会收到自己的 onChange」 | 写入 `host.kv` 并订阅 `onChange`；本页写入后自行更新本地状态，其他实例通过 `onChange` 对齐 |

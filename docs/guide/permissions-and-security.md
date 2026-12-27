@@ -251,13 +251,16 @@ worker-src 'none'
 | `media-src 'self' data: blob:` | 包内音视频、`data:`、`blob:` | 远程音频 / 视频 URL |
 | `connect-src` | 仅 `origins` 中声明的来源；为空则全部禁止 | 未声明的 `fetch` / XHR、平台 API、`ws://` / `wss://` 等 |
 | `object-src` / `frame-src` / `worker-src` `'none'` | — | `<object>` / `<embed>`、`<iframe>`、Web Worker |
-| `base-uri 'none'` / `form-action 'none'` | — | `<base>`、表单提交 |
+| `base-uri 'none'` / `form-action 'none'` | — | `<base>`、表单提交（含用 `<form>` + `type="submit"` 保存页面内设置） |
 
 !!! warning "两个容易混淆的点"
     - `style-src` 允许 `'unsafe-inline'`，所以内联样式可以；但 `script-src` **没有** `'unsafe-inline'` 和 `'unsafe-eval'`，内联脚本、`eval` 一律不行。
     - `origins` 只影响 `connect-src`；声明了 `https://cdn.example.com` 并不会让远程图片、字体、脚本或样式变得可用。
 
 官方样例在 `ui/index.html` 里也写了与冻结 CSP 一致的 `<meta http-equiv="Content-Security-Policy">`，便于在浏览器静态预览时提前暴露违规；真实客户端以响应头 CSP 为准。
+
+!!! warning "`form-action 'none'` 也禁止靠表单提交保存"
+    这条限制不只针对提交到外部地址：**页面内用 `<form>` + `type="submit"` 保存设置同样会被拦截**；侧栏 iframe 的 `sandbox` 也没有 `allow-forms`。表现为点击「保存」无反应、状态一直「未保存」、`host.kv` 没有写入。请改用 `<button type="button">` + `click` 监听，用 JS 读取输入框/下拉框/复选框的值；不要依赖 `submit` 事件或按 Enter 提交。`sample-sidebar-api` 的「保存设置」即此写法；排查步骤与最简示例见[保存/提交类交互](troubleshooting.md#form-submit)。
 
 !!! warning "页面里的 CSP meta 要与 origins 同步"
     宿主响应头与页面 `<meta>` 同时生效时，浏览器取更严格的**交集**。如果你声明了 `origins`、页面里又写了 CSP `meta`，必须把 `meta` 的 `connect-src` 改成同样的来源列表；继续写死 `connect-src 'none'` 会让 `fetch` 仍被拦截。也可以省略页面里的 CSP `meta`，由宿主响应头兜底（但浏览器静态预览时就少了这层保护）。
@@ -360,7 +363,8 @@ worker-src 'none'
 | 把 token 或用户资料写进 `localStorage` | 跨插件同源可见风险、不被卸载清理、可能随清理丢失；而且插件根本拿不到 token | 凭据交给宿主；业务数据用 `host.kv` / `host.fs`；临时 UI 状态才考虑浏览器存储 |
 | 在侧栏 iframe 里访问 `window.parent.document` 或宿主 DOM | 跨源被浏览器拦截；页面报错 | 只用 `window.ybbubbleHost`；不能读取宿主 DOM |
 | 用 `innerHTML` 渲染平台返回的名称/描述 | 可能注入脚本或破坏 DOM；官方样例均禁用 | `createElement` + `textContent`；对字段做类型/长度校验 |
-| 用 `<form>` 提交或 `window.open` / 改 `location` 打开外链 | `form-action 'none'`、页面导航限制拦截；体验不一致 | 外链统一用 `host.openExternal(url)`；页面内导航自管（如 `hash`） |
+| 用 `<form>` + `type="submit"` / `submit` 监听保存页面内设置 | 提交被 `form-action 'none'`（侧栏 iframe 还无 `allow-forms`）拦截：点击无反应、一直「未保存」、KV 不写入 | 改用 `<button type="button">` + `click`，输入值由 JS 读取；不要依赖 Enter 提交；见[保存/提交类交互](troubleshooting.md#form-submit) |
+| 用 `<form action="https://...">` 提交或 `window.open` / 改 `location` 打开外链 | `form-action 'none'`、页面导航限制拦截；体验不一致 | 外链统一用 `host.openExternal(url)`；页面内导航自管（如 `hash`） |
 | 本地包写 `"signature.json"` 或自签文件 | 包规则拒绝（顶层不在允许清单内） | 不需要自签；官方市场由平台统一托管与签名；ZIP 只放 `manifest.json` + `ui/**` |
 | 只写 `hotkeys` 不调用 `register` | 用户能看到默认键，但按下无反应 | 声明 `hotkey.global`，运行时 `host.hotkey.register(...)`；见 [热键](#hotkeys) 与排障 |
 | 收到 `skipped:true` 当失败重试 | 用户已关闭通知，重试也不会发；还可能造成循环 | 把 `skipped` 当正常结果展示；尊重 `MASTER_DISABLED` / `DND` / `PLUGIN_DISABLED` |

@@ -66,7 +66,7 @@
 
 侧栏页面由宿主从已安装插件包内的 `ui/**` 加载，资源地址由宿主内部生成、随当前驻留区实例生命周期有效；不要缓存、拼装或依赖具体地址。关键事实：
 
-- `<iframe sandbox="allow-scripts allow-same-origin">`：允许脚本执行；与它自己的 `ui/**` 资源同源，所以相对路径的 CSS/JS/图片/音频等通过标签加载的静态资源正常。但 `fetch`/XHR 受 `connect-src` 限制：默认 `'none'` 时**连包内相对路径的 `./data.json` 也会被 CSP 拦截**；声明了 `origins` 时也只放行那些 HTTPS origin（不含 `'self'`）。静态数据请用 JS 模块/脚本变量提供，平台数据走 `host.platform.request`。
+- `<iframe sandbox="allow-scripts allow-same-origin">`：允许脚本执行；与它自己的 `ui/**` 资源同源，所以相对路径的 CSS/JS/图片/音频等通过标签加载的静态资源正常。但 `fetch`/XHR 受 `connect-src` 限制：默认 `'none'` 时**连包内相对路径的 `./data.json` 也会被 CSP 拦截**；声明了 `origins` 时也只放行那些 HTTPS origin（不含 `'self'`）。静态数据请用 JS 模块/脚本变量提供，平台数据走 `host.platform.request`。另外，该 sandbox 不含 `allow-forms`，`<form>` 提交会被禁用；保存/提交类交互请用普通按钮 `click`（见[保存/提交类交互](troubleshooting.md#form-submit)）。
 - **与宿主主窗口不同源**：不能读取 `window.parent` / `window.top` 的 DOM，也不能访问宿主内部接口或对象；`parent.document`、`top.location` 之类访问会抛跨域错误或被沙箱阻止。
 - **只通过注入的 `window.ybbubbleHost` 调用宿主能力**。侧栏里不需要、也不应该自己写 `postMessage` 或 `fetch` 到宿主；桥脚本已经处理好与主窗口的通信。
 - **不能嵌套页面**：`frame-src 'none'` 禁止 `<iframe>`/`<frame>`；不能 `window.open`/`target="_blank"`（沙箱与导航允许列表都会阻止）；外链用 `host.openExternal`（需 `external.open`）。
@@ -605,6 +605,7 @@ html[data-surface="overlay"] .button {
 | 侧栏/窗口/浮层一片空白或黑屏 | `entry` 与包内文件不一致；HTML 引用的 `./app.js` / `./styles.css` 不存在或路径写错（`/app.js`、`../app.js`）；JS 在渲染前抛错；页面从未设置背景色 | 看 DevTools Console/Network 的 404 与异常；确认资源都是 `./` 相对路径；给 `body` 设背景色与文字色；先用静态预览确认 HTML 本身能渲染 |
 | 样式丢失 / 字体不对 | 加载了远程 CSS/字体（被 `style-src`/`font-src` 拦截）；`<link>` 路径错；CSP 阻止了内联样式（本 CSP 允许 `'unsafe-inline'`，通常不是它） | 所有样式放 `./styles.css` 或本地字体；不要用 Google Fonts/CDN；看 Console 的 CSP violation |
 | 内联脚本不执行 / 按钮点击无反应（客户端里） | 写了 `<script>...</script>` 或 `onclick="..."`；被 CSP `script-src 'self'` 拦截 | 全部脚本移到本地 `.js` 文件，用 `addEventListener` 绑定；检查 Console 是否有「Refused to execute inline script」 |
+| 点击「保存」无反应、一直未保存 / KV 不写入 | 用 `<form>` + `<button type="submit">` 或 `submit` 监听保存；CSP `form-action 'none'`（侧栏 iframe 还无 `allow-forms`）会拦截提交 | 改用 `<button type="button">` + `click`，输入值由 JS 读取；不要依赖 Enter 提交；见[保存/提交类交互](troubleshooting.md#form-submit) |
 | 页面显示「未检测到插件宿主」 | 在普通浏览器里直接打开 `ui/index.html`；或客户端里访问的不是插件界面；或桥没注入（极少见） | 浏览器里是预期降级；在客户端里从 rail/窗口入口打开；不要绕过客户端直接访问内部资源地址 |
 | 侧栏里访问 `window.parent` 报错 / `parent.document` 为 null | 侧栏与宿主不同源，不能读取父页面 DOM | 不要访问 `parent`/`top`；所有宿主能力走 `window.ybbubbleHost` |
 | 点击 rail 图标没反应/没有图标 | 插件未启用；manifest 没声明 `sidebar`；插件只在 `window`/`overlay` 中声明；安装失败 | 到插件页确认状态与 `surfaces`；只有声明 `sidebar` 的已启用插件才进 rail；给浮层/窗口插件加一个 `sidebar` 入口 |
