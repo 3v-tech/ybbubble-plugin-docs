@@ -98,9 +98,14 @@
 - **滚动**：与侧栏一样，页面自己纵向滚动；内容超出窗口时不要让底部操作栏被裁掉。
 - **失败场景**：未声明该 surface → `PERMISSION_DENIED` / `details.reason: "SURFACE_NOT_DECLARED"`；插件已停用 → `PLUGIN_DISABLED`；版本已变化 → `PLUGIN_VERSION_CHANGED`（需重新打开界面）；实例达到上限（单插件 16、全应用 48）→ `SURFACE_LIMIT_REACHED`。
 
-## 置顶浮层 `overlay`
+## 置顶浮层 `overlay` {: #overlay }
 
-- **形态**：无边框、无阴影、不可缩放、不占任务栏/Alt-Tab、**始终置顶**、**不主动抢键盘焦点**；默认 320×180，最小 120×64；首次打开在 `defaultMonitor` 指定屏（缺省/`primary` = 主显示器，无法匹配时回退主显示器）的工作区居中；位置/尺寸持久化；重启恢复可见实例。窗口本身是**不透明**的普通 WebView 窗口（没有启用透明窗口）——请给整页设置自己的背景色/卡片，不要指望桌面从圆角外透出来。
+- **形态**：无边框、无阴影、不可缩放、不占任务栏/Alt-Tab、**始终置顶**、**不主动抢键盘焦点**；默认 320×180，最小 120×64；首次打开在 `defaultMonitor` 指定屏（缺省/`primary` = 主显示器，无法匹配时回退主显示器）的工作区居中；位置/尺寸持久化；重启恢复可见实例。窗口**默认不透明**——请给整页设置自己的背景色/卡片；如需透出桌面/游戏画面，声明 `transparent: true`（见下）。
+- **透明背景（`transparent: true`）**：
+    - 在 manifest 的 `surfaces.overlay[]` 声明 `"transparent": true`（缺省 `false`）后，宿主创建**透明窗口 + 透明 WebView 背景**；页面把 `html, body` 背景设为 `transparent`，内容卡片/圆角/阴影由页面自行绘制，透明区域就能透出桌面。
+    - 需要支持该字段的客户端版本。旧客户端会忽略该字段，仍按不透明窗口渲染；页面里的透明背景会露出 WebView 默认底色，因此如要兼容旧客户端请自行保证不透明底下的可读性（当前没有读取"是否透明"的桥 API）。
+    - 透明只改变视觉合成：仍无边框、无系统阴影、始终置顶、不抢焦点；`interaction.default` 的 `click-through`（鼠标穿透、不可聚焦）与 `interactive`（点击后可聚焦）语义不变。透明不等于“可点击”，可点击也不等于“打开时抢焦点”。
+    - 仅 `overlay` 支持；写在 `window`/`sidebar` 上按未知字段忽略。不能把 `alwaysOnTop` / `transparent` 当安全边界；独占全屏程序、系统安全桌面等特殊层级不在保证范围内；`visible_on_all_workspaces(false)`（当前虚拟桌面可见）。
 - **打开**：只能由插件调用 `host.surface.open({ type: "overlay", id: "hud" })`。当前客户端主界面**没有**浮层管理面板或手动开关，所以**如果你只声明 `overlay`，用户没有入口能打开它**。推荐做法：同时声明 `sidebar`（或 `window`）作为入口，在入口页面放一个「打开浮层」按钮；或者在入口里由用户操作触发 `surface.open`。
 - **关闭**：`host.surface.close({ type: "overlay", id: "hud", instanceId: context.instanceId })` 只隐藏当前实例，不销毁页面、不停止插件、不删数据。因为 overlay 没有系统标题栏，若默认 `interactive`，你需要在浮层里放一个「关闭」按钮；若默认 `click-through`，鼠标点不到浮层，关闭只能从侧栏/窗口入口触发，或由入口页面里的热键 handler 调用 `host.surface.close({ type: "overlay", id: "hud" })` 把浮层隐藏（入口页面与浮层属于同一插件，可以操作本插件自己的实例）。
 - **多开**：`multiOpen: true` 时实例分配规则与 `window` 相同；每个实例独立页面、共享 KV。`multiOpen: false` 时再次 `open` 复用已有实例。

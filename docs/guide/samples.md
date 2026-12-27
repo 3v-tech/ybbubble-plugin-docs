@@ -17,7 +17,7 @@
 |---|---|---|---|---|---|
 | [`sample-capabilities`](https://github.com/3v-tech/ybbubble-plugin-sample/tree/main/sample-capabilities) | `official.sample-capabilities` | 系统能力演示：通知、热键、外链、文件读取、专属目录、音频 | `sidebar`（能力演示）+ `window`（可多开） | 全部 5 项系统能力；无平台 scope / 事件 / origins | 5 项 `host.*` 能力的调用与错误映射、热键归属、专属目录与本地音频 |
 | [`sample-sidebar-api`](https://github.com/3v-tech/ybbubble-plugin-sample/tree/main/sample-sidebar-api) | `official.sample-sidebar-api` | 侧栏·账号与角色：账号、权限、角色报告、ESI 档案 | `sidebar` | 3 个平台只读 scope + `notify.send` | 平台只读调用、错误/限流/无权限处理、KV 偏好、主题/紧凑、自动刷新 |
-| [`sample-overlay-voice`](https://github.com/3v-tech/ybbubble-plugin-sample/tree/main/sample-overlay-voice) | `official.sample-overlay-voice` | 置顶 Overlay 语音 HUD：连接/频道/成员、紧凑/展开、多开同步 | `overlay`（`multiOpen`、置顶、点击穿透） | `notify.send` + `hotkey.global`；4 个事件 topic；无平台 scope / origins | 事件驱动 UI、`events.getContext` + 订阅、KV 多实例同步、热键、overlay 交互模式 |
+| [`sample-overlay-voice`](https://github.com/3v-tech/ybbubble-plugin-sample/tree/main/sample-overlay-voice) | `official.sample-overlay-voice` | 置顶 Overlay 语音 HUD：**透明窗口圆角卡片**、连接/频道/成员、紧凑/展开、多开同步 | `overlay`（`multiOpen`、置顶、点击穿透、`transparent:true`） | `notify.send` + `hotkey.global`；4 个事件 topic；无平台 scope / origins | 事件驱动 UI、`events.getContext` + 订阅、KV 多实例同步、热键、overlay 交互模式、透明窗口与卡片背景 |
 | [`sample-data-panel`](https://github.com/3v-tech/ybbubble-plugin-sample/tree/main/sample-data-panel) | `official.sample-data-panel` | 角色数据面板：账号、角色、ESI 档案补全、名称速查、收藏 | `sidebar` + `window`（可多开） | 3 个平台只读 scope + `notify.send` | 同一份代码适配多驻留区、`surface.open`、多接口数据编排、收藏/偏好与未保存保护 |
 | [`sample-react-sidebar`](https://github.com/3v-tech/ybbubble-plugin-sample/tree/main/sample-react-sidebar) | `official.sample-react-sidebar` | React 侧栏便签：读取上下文、`host.kv` 保存便签与紧凑偏好、无宿主降级 | `sidebar` | 无（仅默认 `getContext` / `kv`） | React + Vite + TypeScript 工程结构、`base: './'` 相对资源、CSP 友好构建、受控输入与按钮保存、构建/打包/静态自检 |
 
@@ -37,9 +37,9 @@
   │        platform.request、3 个 scope、401/403/429/超时/无权限的处理、
   │        KV 偏好与自动刷新、紧凑/主题
   ▼
-第 3 站  sample-overlay-voice —— 学会事件驱动、热键与 overlay
+第 3 站  sample-overlay-voice —— 学会事件驱动、热键与透明 overlay
   │        4 个事件 topic + 初始快照、KV 多实例同步、热键切换紧凑/展开、
-  │        click-through 下如何设计交互、可选通知
+  │        click-through 下如何设计交互、transparent 窗口与圆角卡片、可选通知
   ▼
 第 4 站  sample-data-panel    —— 学会多驻留区与复杂数据编排
            sidebar/window 自适应、surface.open、/me + 角色报告 + ESI 补全 +
@@ -253,14 +253,14 @@ python tools/gen_audio.py --check
 
 ## sample-overlay-voice · 置顶语音 HUD {: #overlay-voice }
 
-**用途**：一个置顶、默认点击穿透的语音 HUD，订阅本地语音与客户端生命周期事件，显示连接状态、当前频道与成员；用 KV 保存偏好并在多个 HUD 实例间同步；一个全局热键切换紧凑/展开；可选的断开通知。不调用平台 API、不直连网络、不接触 token。
+**用途**：一个置顶、默认点击穿透、**透明窗口**的语音 HUD，订阅本地语音与客户端生命周期事件，显示连接状态、当前频道与成员；用 KV 保存偏好并在多个 HUD 实例间同步；一个全局热键切换紧凑/展开；可选的断开通知。不调用平台 API、不直连网络、不接触 token。
 
 ### manifest 要点
 
 | 字段 | 值 / 说明 |
 |---|---|
 | `id` / `name` / `version` | `official.sample-overlay-voice` / 语音 HUD / `1.0.0` |
-| `surfaces` | 仅 `overlay: [{id:"hud", title:"语音 HUD", multiOpen:true, alwaysOnTop:true, defaultMonitor:"primary", interaction:{default:"click-through", userSwitchable:true}}]` |
+| `surfaces` | 仅 `overlay: [{id:"hud", title:"语音 HUD", multiOpen:true, alwaysOnTop:true, transparent:true, defaultMonitor:"primary", interaction:{default:"click-through", userSwitchable:true}}]` |
 | `capabilities` | `notify.send`、`hotkey.global`（均实际使用） |
 | `events` | 全部 4 个 topic：`voice.connection.changed`、`voice.channel.changed`、`voice.members.changed`、`client.lifecycle` |
 | `hotkeys` | `toggle-compact`，默认 `Ctrl+Alt+Shift+H`，用途：切换紧凑/展开（写入共享 KV，多开同步） |
@@ -279,7 +279,7 @@ python tools/gen_audio.py --check
   - 启动顺序：`getContext()` 拿实例号 → 并行读 KV 偏好、订阅 `kv.onChange`、注册热键、订阅事件并读 `events.getContext()` 初始快照；之后由推送驱动刷新。
   - **交互模式**：overlay 默认 `click-through`，页面收不到鼠标/键盘；页面**无法读取**当前交互模式，样例只根据最近是否收到过指针事件提示「可交互」。紧凑/展开靠热键，设置面板打开时不响应热键以免覆盖未保存表单。
   - 多开：`multiOpen:true` 时每个实例都有自己的 `instanceId`；KV 变更与热键推送让所有实例对齐到同一目标值（自写不回推，其他实例收 `kv.onChange` 幂等对齐）。
-- `ui/index.html`（按 overlay 默认 320×180 尺寸设计的 HUD 布局，可随实际窗口缩放）与 `ui/styles.css`（不透明度、紧凑视图、深/浅色）。
+- `ui/index.html`（按 overlay 默认 320×180 尺寸设计的 HUD 布局，可随实际窗口缩放）与 `ui/styles.css`：`html, body { background: transparent }` + 6px 透明边距 + 半透明 `rgba(...)` 圆角卡片（`--hud-alpha` 由「不透明度」设置 60–100 控制），演示 `transparent: true` 下桌面透出；同时保持紧凑视图、深/浅色。旧客户端忽略 `transparent` 时窗口不透明，但卡片仍可读。
 
 ### 改造建议
 
@@ -288,6 +288,7 @@ python tools/gen_audio.py --check
 - 事件处理要防御式：字段缺失、重复事件、乱序、登出/切换账号时清掉上一账号的显示状态；事件只是通知，不是指令。
 - 多开时注意热键回调幂等：样例让每个实例都切到同一个共享目标值（最终一致）；如果你的逻辑不幂等，就只在单实例注册。
 - 不要默认开启断开通知；通知由用户可选启用，且尊重总开关/勿扰/单插件开关。
+- 需要透明 HUD 时，在 `overlay` 声明 `transparent: true`，页面不要铺整屏不透明背景；用半透明/圆角卡片承载内容并自行保证对比度。透明不改变点击穿透/焦点策略；如需兼容旧客户端，避免让透明背景成为唯一可读性来源（旧客户端忽略该字段，窗口仍不透明）。
 
 ## sample-data-panel · 角色数据面板 {: #data-panel }
 

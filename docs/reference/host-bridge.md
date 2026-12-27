@@ -628,6 +628,7 @@ renderSnapshot(await host.events.getContext());
 | `visible` | 当前是否可见；`close` 后为 `false` |
 | `bounds` | `{ x, y, width, height, monitor?, scaleFactor? }`（物理像素；`x/y` 为外框位置，`width/height` 为内容区） |
 | `alwaysOnTop`、`pinned` | 是否置顶；`window` 可被用户固定，`overlay` 恒为置顶 |
+| `transparent` | 仅 `overlay`：是否启用透明窗口/透明 WebView 背景（来自 manifest `surfaces.overlay[].transparent`）；`window`/`sidebar` 恒为 `false` |
 | `interaction`、`defaultInteraction`、`userSwitchable` | 仅 `overlay` 有意义：当前生效的交互模式（`"click-through"` 或 `"interactive"`）、默认模式、是否允许用户切换；其它类型为 `null`/`false`。**页面无法读取或设置该模式**，只能按输入事件做近似判断 |
 | `unread` | 当前未读计数（0–9999） |
 | `entryUrl` | 页面入口地址（只读展示用） |

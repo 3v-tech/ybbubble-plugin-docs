@@ -4,6 +4,14 @@
 >
 > **适用版本**：插件 API 1.0 · 2026-12-28 核对（平台 OpenAPI 1.40.0）
 
+## 2026-12-28 · 新增透明 Overlay 窗口能力
+
+- **manifest 新增可选字段 `surfaces.overlay[].transparent: boolean`（缺省 `false`）**：仅 `overlay` 支持。为 `true` 时客户端创建透明窗口并让 WebView 背景透明，页面把 `html, body` 设为透明即可透出桌面/游戏画面；不改变始终置顶、不占任务栏/Alt-Tab、打开/聚焦不抢键盘焦点与 `interaction.default`（`click-through`/`interactive`）语义。`window`/`sidebar` 上写该字段按未知字段忽略；旧客户端忽略该字段并保持不透明窗口。
+- [manifest.json 参考](guide/manifest.md)：`surfaces.overlay[]` 字段表新增 `transparent`，完整示例与说明同步。
+- [界面与驻留区](guide/surfaces-and-ui.md#overlay)：更新「置顶浮层」形态说明，新增透明背景小节（透明窗口 + 透明 WebView 背景、页面自行绘制卡片/圆角/阴影、旧客户端降级、可见性/层级边界）。
+- [常见问题 FAQ](guide/faq.md) 与 [错误码与排障](guide/troubleshooting.md)：新增「置顶浮层可以透明吗？会抢焦点吗？」问答与「透明 overlay 仍是黑/白底或不透明」排查项。
+- 官方样例 `sample-overlay-voice` 更新为透明 HUD 演示：manifest 声明 `transparent: true`，`html/body` 透明 + 6px 透明边距 + 半透明圆角卡片（「不透明度」设置 60–100 控制透出程度）；样例 README、静态检查与[官方样例导览](guide/samples.md#overlay-voice)同步。原不透明 overlay 样例行为由 `transparent: false` 保持兼容。
+
 ## 2026-12-28 · 新增 React/Vite 开发指南、第 5 个官方样例与 AI 辅助开发提示
 
 - 新增 [React/Vite 开发指南](guide/react-vite.md)：说明框架只在构建阶段使用、最终仍输出静态 `ui/**`；给出 React 19 + Vite 7 + TypeScript 的目录结构、`vite.config.ts`（`base: './'`、`outDir: 'dist/ui'`、关闭 sourcemap 与 modulepreload polyfill）、`manifest.json`、最小 Host Bridge 类型、受控输入 + 按钮保存（不使用表单提交）、CSP 对照表、开发/预览/打包自检与常见坑。适合想在插件里使用 React、Vue 等框架的作者。

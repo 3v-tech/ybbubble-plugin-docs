@@ -109,7 +109,7 @@ YBBubble 插件是运行在 YBBubble 桌面客户端内的**纯 UI 扩展**：�
 |---|---|---|
 | `sample-sidebar-api` | 右侧栏 | 平台只读调用、KV 偏好、通知、主题/紧凑、自动刷新、请求预算 |
 | `sample-capabilities` | 右侧栏 | 5 项系统能力：通知、全局热键、外链、文件选择读取、本地音频 |
-| `sample-overlay-voice` | 置顶浮层 | 本地语音事件、KV 多实例同步、热键切换、可选通知 |
+| `sample-overlay-voice` | 置顶浮层 | 透明窗口圆角卡片、本地语音事件、KV 多实例同步、热键切换、可选通知 |
 | `sample-data-panel` | 侧栏 + 独立窗口 | 多驻留区复用同一份代码、ESI 档案补全、角色报告聚合（需管理权限）、收藏/偏好 |
 | `sample-react-sidebar` | 右侧栏 | **React + Vite + TypeScript** 工程结构、相对资源与 CSP 友好构建、`host.getContext` / `host.kv`、无宿主降级、不用表单提交的保存 |
 

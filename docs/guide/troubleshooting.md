@@ -102,8 +102,9 @@ python tools/check_plugin.py dist/my-plugin.zip
 5. **JS 运行时异常**：脚本路径 404、`window.<Core>` 未定义、DOM id 拼错、在元素尚未存在时查询。开发阶段用浏览器静态预览 + 控制台或自建 mock 的未捕获异常统计定位；mock 能跑通不代表真实宿主行为完全一致。
 6. **侧栏里访问 `window.parent` / `window.top` / 宿主 DOM**：侧栏是跨源沙箱 iframe，会被浏览器拦截；只用 `window.ybbubbleHost`，不要写 `postMessage` 与宿主通信（桥脚本已透明代理）。
 7. **overlay 点击无反应**：`overlay` 默认 `click-through`（点击穿透），页面收不到鼠标/键盘，这是设计而非 bug。要么用全局热键/宿主提供的交互模式切换，要么先改 `interaction.default` 为 `interactive` 再验证；页面本身读不到当前交互模式，不要显示「当前可交互」之类的硬状态。
-8. **样式/字体问题**：见[主题、样式与字体](#theme)。
-9. **`localStorage` 相关异常**：不要把业务状态存浏览器存储（详见[数据问题](#data)）；偏好改用 `host.kv`。
+8. **透明 overlay 仍是黑/白底或不透明**：确认 `surfaces.overlay[].transparent` 为 `true` 且客户端版本支持该字段；页面 `html, body` 是否设为 `background: transparent`，根容器是否仍铺了不透明背景/整屏渐变；透明卡片需自己绘制圆角与背景。旧客户端会忽略该字段并保持不透明窗口。透明不改变 `click-through` / `interactive` 的点击与焦点规则，见[置顶浮层](surfaces-and-ui.md#overlay)。
+9. **样式/字体问题**：见[主题、样式与字体](#theme)。
+10. **`localStorage` 相关异常**：不要把业务状态存浏览器存储（详见[数据问题](#data)）；偏好改用 `host.kv`。
 
 ## `window.ybbubbleHost` 未注入 {: #host-missing }
 

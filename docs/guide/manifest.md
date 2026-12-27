@@ -92,12 +92,13 @@
 | `title` | 否 | string | `""` | 字符串 | 标题；缺省回退插件 `name` |
 | `multiOpen` | 否 | boolean | `false` | 布尔值 | `true` 时允许同一声明多开 |
 | `alwaysOnTop` | 否 | boolean | `false` | 布尔值 | **声明/预留**。overlay 运行时**始终置顶**，写 `false` 不会让它不再置顶，也不报错 |
+| `transparent` | 否 | boolean | `false` | 布尔值 | `true` 时启用透明窗口与透明 WebView 背景：页面可把 `html, body` 背景设为透明，让桌面/游戏画面透出；**仅 `overlay` 支持**（`window`/`sidebar` 上写按未知字段忽略）；不影响置顶、焦点与点击穿透。不透明窗口下写 `transparent: false`/省略行为不变。旧客户端会忽略该字段并保持不透明 |
 | `defaultMonitor` | 否 | string | 未声明（主显示器） | 字符串，例如 `"primary"` 或宿主的显示器 key | 首选显示器；`"primary"` 或无法匹配时回退主显示器 |
 | `interaction` | 否 | object | 见下 | 若存在必须是对象 | overlay 交互模式声明 |
 | `interaction.default` | 否 | string | `"click-through"` | 仅 `"click-through"` 或 `"interactive"`；其他值会被拒绝 | 开发者默认交互模式。`click-through`：锁定 + 鼠标穿透（点击不到浮层）；`interactive`：可点击，但**仍不会主动抢键盘焦点**，由用户点击后获得焦点 |
 | `interaction.userSwitchable` | 否 | boolean | `false` | 布尔值 | 是否允许用户在宿主 UI 中切换交互模式。**当前客户端主界面没有窗口/浮层管理面板，不要假定用户一定能切换**；请把 `default` 设成你真正需要的模式 |
 
-overlay 默认 **320×180** 逻辑像素，最小 **120×64**；无边框、无阴影、不占任务栏/Alt-Tab、始终置顶；页面无法从桥读取当前交互模式。详见 [界面与驻留区](surfaces-and-ui.md)。
+overlay 默认 **320×180** 逻辑像素，最小 **120×64**；无边框、无阴影、不占任务栏/Alt-Tab、始终置顶；页面无法从桥读取当前交互模式。窗口**默认不透明**；声明 `transparent: true` 后窗口与 WebView 背景透明，效果取决于页面背景（见 [界面与驻留区 § 置顶浮层](surfaces-and-ui.md#overlay) 与 [FAQ](faq.md)）。`transparent` 只影响视觉合成，不改变点击穿透/焦点策略。详见 [界面与驻留区](surfaces-and-ui.md)。
 
 #### `surfaces` 常见校验问题
 
@@ -216,11 +217,12 @@ overlay 默认 **320×180** 逻辑像素，最小 **120×64**；无边框、无�
     ],
     "overlay": [
       {
-        "id": "hud",
-        "title": "全字段示例浮层",
-        "multiOpen": true,
-        "alwaysOnTop": true,
-        "defaultMonitor": "primary",
+      "id": "hud",
+      "title": "全字段示例浮层",
+      "multiOpen": true,
+      "alwaysOnTop": true,
+      "transparent": true,
+      "defaultMonitor": "primary",
         "interaction": {
           "default": "click-through",
           "userSwitchable": true

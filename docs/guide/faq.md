@@ -73,6 +73,12 @@
 - **账号数据**：声明 3 个只读 scope 中实际需要的项，通过 `host.platform.request` 读取；宿主和平台都会按当前用户真实权限鉴权，可能返回 403。
 详见[权限模型](permissions-and-security.md#permission-model)与 [Host Bridge API](../reference/host-bridge.md)。
 
+### 置顶浮层可以透明吗？会抢焦点吗？
+
+可以透明，但要显式声明。`overlay` 默认是不透明窗口；在 `surfaces.overlay[]` 加 `"transparent": true`（需支持该字段的客户端），并把页面 `html, body` 背景设为透明，就能透出桌面/游戏画面；卡片圆角、背景与可读性由页面自己绘制。旧客户端会忽略该字段，仍渲染为不透明窗口。
+
+`overlay` 始终置顶、不占任务栏/Alt-Tab、打开/聚焦时**不抢键盘焦点**。`interaction.default` 决定交互：`click-through`（默认，鼠标穿透、不可聚焦）或 `interactive`（可点击，但只有用户点击后才获得焦点）。透明不改变这两套语义；`transparent` 只支持 `overlay`，且不保证覆盖独占全屏/系统安全桌面。详见[界面与驻留区 § 置顶浮层](surfaces-and-ui.md#overlay)。
+
 ### 平台只读接口有哪些？能写数据吗？
 
 共 9 条允许的只读目标、3 个 scope：`platform.me.read`（`/me`、`/me/permissions`）、`platform.characters.read`（`/characters/reports/me`、`/characters/reports`、`POST /characters/enrich`）、`platform.esi.read`（`/esi/characters/{id}`、`/esi/corporations/{id}`、`/esi/alliances/{id}`、`/esi/universe/names`）。不能写平台数据；`/characters/reports` 需管理权限、仅橙/黄马可读，其他账号 403；`POST /characters/enrich` 只做只读补全。完整参数、响应与限额见[平台只读 API](../reference/platform-api.md)。
