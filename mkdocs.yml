@@ -1,0 +1,68 @@
+# MkDocs configuration
+site_name: YBBubble 插件开发文档
+site_description: YBBubble 插件开发指南、Host Bridge API、清单与发布规范
+site_url: https://3v-tech.github.io/ybbubble-plugin-docs/
+repo_url: https://github.com/3v-tech/ybbubble-plugin-docs
+repo_name: 3v-tech/ybbubble-plugin-docs
+edit_uri: edit/main/docs/
+docs_dir: docs
+site_dir: site
+strict: true
+theme:
+  name: material
+  language: zh
+  features:
+    - navigation.sections
+    - navigation.top
+    - navigation.footer
+    - content.code.copy
+    - search.suggest
+    - search.highlight
+  palette:
+    - scheme: default
+      primary: indigo
+      accent: indigo
+      toggle:
+        icon: material/weather-night
+        name: 切换到深色模式
+    - scheme: slate
+      primary: indigo
+      accent: indigo
+      toggle:
+        icon: material/weather-sunny
+        name: 切换到浅色模式
+markdown_extensions:
+  - admonition
+  - attr_list
+  - def_list
+  - footnotes
+  - tables
+  - toc:
+      permalink: true
+  - pymdownx.details
+  - pymdownx.superfences
+  - pymdownx.tabbed:
+      alternate_style: true
+  - pymdownx.highlight:
+      anchor_linenums: true
+  - pymdownx.inlinehilite
+  - pymdownx.snippets
+nav:
+  - 首页: index.md
+  - 快速开始:
+      - 5 分钟写出第一个插件: guide/getting-started.md
+      - 本地开发与安装: guide/local-development.md
+      - 构建、校验与测试: guide/testing.md
+  - 开发指南:
+      - 插件包结构: guide/package-format.md
+      - manifest.json 参考: guide/manifest.md
+      - 权限、安全与沙箱: guide/permissions-and-security.md
+      - Host Bridge API: reference/host-bridge.md
+      - 平台只读 API: reference/platform-api.md
+      - 界面与驻留区: guide/surfaces-and-ui.md
+      - 发布与上下架: guide/publishing.md
+  - 样例与参考:
+      - 官方样例导览: guide/samples.md
+      - 错误码与排障: guide/troubleshooting.md
+      - 常见问题 FAQ: guide/faq.md
+      - 文档变更记录: changelog.md

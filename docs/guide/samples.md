@@ -1,0 +1,312 @@
+# 官方样例导览
+
+> YBBubble 官方维护了 4 个可运行的插件样例，覆盖侧栏、独立窗口、置顶浮层与主要宿主能力。本页帮你选对阅读顺序、看懂每个样例的 manifest 与代码入口，并把它们构建、自检、安装到客户端里跑起来。
+>
+> **适用版本**：插件 API 1.0 · 2026-12-27 核对
+
+!!! info "样例是什么、不是什么"
+    - 样例是**官方维护的参考实现**，公开在 [`3v-tech/ybbubble-plugin-sample`](https://github.com/3v-tech/ybbubble-plugin-sample)，仓库根目录即 4 个样例目录。可以直接复制、裁剪、改造后作为你自己的插件起点。
+    - 样例**不是 SDK 或运行时依赖**：你不需要安装某个 npm 包，也不需要让插件引用样例代码；它们只是当前契约的「活文档」。
+    - 以仓库中的**实际源码**与当前文档为准。样例 README 按公开口径维护；如发现与当前客户端行为不一致，以当前文档与客户端实际表现为准。
+
+## 样例一览
+
+按推荐学习顺序排列：
+
+| 样例（目录） | 插件 ID | 用途 | 驻留区 | 声明的权限 | 最适合学什么 |
+|---|---|---|---|---|---|
+| [`sample-capabilities`](https://github.com/3v-tech/ybbubble-plugin-sample/tree/main/sample-capabilities) | `official.sample-capabilities` | 系统能力演示：通知、热键、外链、文件读取、专属目录、音频 | `sidebar`（能力演示）+ `window`（可多开） | 全部 5 项系统能力；无平台 scope / 事件 / origins | 5 项 `host.*` 能力的调用与错误映射、热键归属、专属目录与本地音频 |
+| [`sample-sidebar-api`](https://github.com/3v-tech/ybbubble-plugin-sample/tree/main/sample-sidebar-api) | `official.sample-sidebar-api` | 侧栏·账号与角色：账号、权限、角色报告、ESI 档案 | `sidebar` | 3 个平台只读 scope + `notify.send` | 平台只读调用、错误/限流/无权限处理、KV 偏好、主题/紧凑、自动刷新 |
+| [`sample-overlay-voice`](https://github.com/3v-tech/ybbubble-plugin-sample/tree/main/sample-overlay-voice) | `official.sample-overlay-voice` | 置顶 Overlay 语音 HUD：连接/频道/成员、紧凑/展开、多开同步 | `overlay`（`multiOpen`、置顶、点击穿透） | `notify.send` + `hotkey.global`；4 个事件 topic；无平台 scope / origins | 事件驱动 UI、`events.getContext` + 订阅、KV 多实例同步、热键、overlay 交互模式 |
+| [`sample-data-panel`](https://github.com/3v-tech/ybbubble-plugin-sample/tree/main/sample-data-panel) | `official.sample-data-panel` | 角色数据面板：账号、角色、ESI 档案补全、名称速查、收藏 | `sidebar` + `window`（可多开） | 3 个平台只读 scope + `notify.send` | 同一份代码适配多驻留区、`surface.open`、多接口数据编排、收藏/偏好与未保存保护 |
+
+四个样例的 `origins` 都是 `[]`、都不直连网络、都不接触 token；`platformScopes` 非空的样例只通过 `host.platform.request` 读平台。它们也都不使用 `localStorage` / `sessionStorage` / `IndexedDB`。
+
+## 推荐阅读路线
+
+```text
+入门：先跟着「5 分钟写出第一个插件」做出可安装的最小插件
+  │
+  ▼
+第 1 站  sample-capabilities  —— 学会用宿主能力（不依赖平台登录）
+  │        5 项 capabilities、dialog 只读选文件、fs 专属目录、audio 本地播放、
+  │        KV 小状态、热键注册与「多开时谁来注册」、宿主缺失的诚实降级
+  ▼
+第 2 站  sample-sidebar-api   —— 学会读平台数据 + 用 KV 存偏好
+  │        platform.request、3 个 scope、401/403/429/超时/无权限的处理、
+  │        KV 偏好与自动刷新、紧凑/主题
+  ▼
+第 3 站  sample-overlay-voice —— 学会事件驱动、热键与 overlay
+  │        4 个事件 topic + 初始快照、KV 多实例同步、热键切换紧凑/展开、
+  │        click-through 下如何设计交互、可选通知
+  ▼
+第 4 站  sample-data-panel    —— 学会多驻留区与复杂数据编排
+           sidebar/window 自适应、surface.open、/me + 角色报告 + ESI 补全 +
+           /characters/enrich + /esi/universe/names + 角色报告聚合（需管理权限，403 如实展示）、收藏
+```
+
+- **时间紧、只想看平台只读**：可以从第 2 站 `sample-sidebar-api` 开始，再按需回看第 1 站的通知/错误处理。
+- **想做浮层或事件驱动界面**：先看第 3 站，再参考第 1 站的热键与能力封装。
+- **想理解完整的数据面板**：按顺序读完前 3 站再读第 4 站；它把多驻留区、多接口、KV、通知与权限错误处理都汇在一起。
+- 每站读完，建议在自己的插件目录里「照着改一个字段/一个调用」并本地安装验证，而不是只读代码。
+
+## 公共目录结构
+
+四个样例遵循同一套组织方式（以仓库中的实际目录为准）：
+
+```text
+ybbubble-plugin-sample/
+├─ README.md                   # 公开样例说明与构建/安装步骤
+├─ sample-sidebar-api/
+│  ├─ manifest.json            # 进入 ZIP；字符串/枚举/surfaces 等声明
+│  ├─ ui/                      # 进入 ZIP；纯静态、无构建步骤、无第三方运行时依赖
+│  │  ├─ index.html            # 入口；含与冻结 CSP 一致的 meta；只引本地脚本/样式
+│  │  ├─ core.js               # 纯逻辑层（无 DOM）：宿主探测、校验、调用编排、错误归一化
+│  │  ├─ app.js                # DOM/交互层：只通过 core.js 访问宿主；textContent 渲染
+│  │  ├─ styles.css            # 自包含样式与主题（不依赖宿主 CSS 变量）
+│  │  └─ icon.svg              # 纯静态 SVG 图标（无脚本/外链/事件属性）
+│  ├─ tools/                   # 不进入 ZIP；仅 Python 3 标准库
+│  │  ├─ build_zip.py          # 只打包 manifest.json + ui/**；输出 dist/<样例>.zip 与 SHA-256
+│  │  └─ check_static.py       # 源码/包静态自检：manifest、CSP、无内联/远程、桥使用面、ZIP 结构
+│  └─ README.md                # 仅仓库内参考；不进入 ZIP
+├─ sample-capabilities/        # 同类结构；额外带 tools/gen_audio.py 与 ui/assets/*.wav
+├─ sample-overlay-voice/       # 同类结构
+└─ sample-data-panel/          # 同类结构
+```
+
+| 文件 | 职责 | 你改造时要注意 |
+|---|---|---|
+| `manifest.json` | 声明驻留区、能力、scope、事件、热键、origins、设置字段语义 | 只保留真正用到的；改 ID/名称/版本；保持严格 JSON |
+| `ui/index.html` | 入口页面与 CSP meta；以 `defer` 加载 `core.js`、`app.js` | 不写内联脚本/内联事件；资源用 `./` 相对路径 |
+| `ui/core.js` | 纯函数 + 宿主调用编排 + 错误归一化；浏览器挂全局、Node 里 `module.exports` | 无 DOM API；平台/能力调用集中在这里，便于自己写测试 |
+| `ui/app.js` | DOM 事件绑定、状态、渲染（`createElement` / `textContent`） | 不拼 HTML、不直连网络；宿主缺失要诚实降级 |
+| `ui/styles.css` | 自包含视觉与深/浅色、紧凑、响应式 | 不依赖宿主主题变量；不 `@import` 远程 CSS；字体自备或系统字体 |
+| `ui/icon.svg` | 插件图标；由宿主作为静态 `<img>` 展示 | 纯静态 SVG；不放脚本、外链、事件属性；≤ 256 KiB |
+| `tools/build_zip.py` | 只打包 `manifest.json` + `ui/**`，固定时间戳/权限位，输出 `dist/<样例>.zip` 与 SHA-256 | 保持「只打 manifest + ui」；不要把 README/tools 加进去 |
+| `tools/check_static.py` | 静态自检：CSP、无内联/远程、桥使用面、manifest/ZIP 结构、与源逐字节一致 | 改完代码/权限后先跑；带 `--zip` 才校验构建产物 |
+| `tools/gen_audio.py` | 仅 `sample-capabilities`：重建/校验内置 WAV | 可选；仓库已带生成结果 |
+
+## 构建、自检与本地安装
+
+### 环境
+
+- **Python 3**（`build_zip.py` / `check_static.py` / `gen_audio.py` 只用标准库，无需 `pip install`）。
+- **YBBubble 桌面客户端**：用于真实安装与运行。
+- 浏览器（Chrome/Edge 等）仅用于可选的静态预览；样例本身不附带自动化测试脚本。
+
+### 命令（在样例目录执行）
+
+以下命令以 `sample-sidebar-api` 为例；替换为你要构建的样例目录与输出文件名即可：
+
+```powershell
+cd sample-sidebar-api
+
+# 1) 构建 ZIP → dist/sample-sidebar-api.zip（只含 manifest.json + ui/**；打印 SHA-256）
+python tools/build_zip.py
+
+# 2) 静态检查：源码 + 构建出的 ZIP（不传 --zip 时只做源码检查）
+python tools/check_static.py --zip dist/sample-sidebar-api.zip
+```
+
+各样例的默认构建产物：
+
+| 样例目录 | 构建命令 | 默认产物 |
+|---|---|---|
+| `sample-capabilities` | `python tools/build_zip.py` | `dist/sample-capabilities.zip` |
+| `sample-sidebar-api` | `python tools/build_zip.py` | `dist/sample-sidebar-api.zip` |
+| `sample-overlay-voice` | `python tools/build_zip.py` | `dist/sample-overlay-voice.zip` |
+| `sample-data-panel` | `python tools/build_zip.py` | `dist/sample-data-panel.zip` |
+
+`build_zip.py` 支持 `--out <路径>` 自定义输出，`--quiet` 只写文件不打印条目。`dist/` 不会进入 ZIP。
+
+可选补充（仅 `sample-capabilities`）：
+
+```powershell
+# 重建 / 校验内置 WAV（确定性合成；仓库已带生成结果）
+python tools/gen_audio.py
+python tools/gen_audio.py --check
+```
+
+### 自检能证明什么、不能证明什么
+
+- `check_static.py` 面向源码与包结构：CSP meta 与内联/远程资源、桥使用面、manifest 与 ZIP 只含允许条目、与源文件一致等。
+- 它**不能替代真实客户端验收**：真实宿主的能力门禁、平台登录与权限、热键/通知、窗口/浮层、安装与更新，需要在正式客户端中验证。建议流程见[构建、校验与测试](testing.md)与[本地开发与安装](local-development.md)。
+
+### 安装到客户端
+
+1. 先完成构建，得到 `dist/<样例>.zip`。
+2. 打开 YBBubble 客户端 → **插件页 → 已安装 → 安装本地插件**，选择该 ZIP。
+3. 确认页会展示名称、版本、发布者、简介与实际权限；勾选「我已知晓…风险由我自行承担」后确认安装。
+4. 样例是本地未签名包，显示「非官方」是正常现象；它不会出现在市场，也不经过平台签名。
+5. 修改代码后重新 `build_zip.py`，再次「安装本地插件」覆盖即可（保留现有数据）；权限或驻留区声明变化后，以新 manifest 为准重新确认。
+
+!!! note "关于打开驻留区"
+    侧栏类样例启用后会出现在右侧栏。当前客户端主界面**没有独立的窗口/浮层管理面板**：`window` 可由 rail 右键菜单打开第一个声明，或由插件调用 `host.surface.open` 打开（`sample-data-panel`、`sample-capabilities` 会在界面内提供按钮）；`overlay` **只能由插件调用 `host.surface.open` 打开**，只声明 `overlay` 的插件在主界面没有入口。`userSwitchable` 当前没有主界面切换入口，`overlay` 按 manifest `interaction.default` 生效；`sample-overlay-voice` 默认是**点击穿透**，页面收不到鼠标输入，样例用全局热键 `Ctrl+Alt+Shift+H` 切换紧凑/展开（调试时可临时加 `sidebar` 声明作为入口，或参考其只读/事件逻辑）。
+
+### 浏览器静态预览
+
+可以用 `python -m http.server 8765 --directory ui` 后打开 `index.html` 做静态预览。浏览器里**没有** `window.ybbubbleHost`：样例只会显示「未检测到插件宿主」之类的诚实提示，不展示假数据，也不能验证能力/平台调用。真实行为以客户端为准。
+
+## sample-capabilities · 系统能力演示 {: #capabilities }
+
+**用途**：在一个插件里演示 5 项系统能力，以及默认可用的专属目录读写、KV 小状态与多开时的热键归属。不调用平台 API、不直连网络、不接触 token；适合作为「要用到某个宿主能力」时的查词典样例。
+
+### manifest 要点
+
+| 字段 | 值 / 说明 |
+|---|---|
+| `id` / `name` / `version` | `official.sample-capabilities` / 系统能力演示 / `1.0.0` |
+| `surfaces` | `sidebar: [{id:"main", title:"能力演示"}]`；`window: [{id:"main", title:"系统能力演示", multiOpen:true}]`；无 overlay |
+| `capabilities` | 全部 5 项：`notify.send`、`hotkey.global`、`external.open`、`file.pickRead`、`audio.play` |
+| `platformScopes` / `events` / `origins` | 均为 `[]`（不调用平台、不订阅事件、CSP `connect-src 'none'`） |
+| `hotkeys` | `notify-demo`（默认 `Ctrl+Shift+F10`）：发送演示通知；`toggle-play`（默认 `Ctrl+Shift+F9`）：播放/停止内置演示音频 |
+| `notifications` | `enabled: true`，`purpose` 说明通知受总开关/勿扰/单插件开关约束 |
+| `settings.schema` | 声明 `theme`（auto/light/dark）、`sound`（chime/beep）；实际存于 KV `prefs.v1`，宿主不自动渲染 |
+
+### 适合读的代码点
+
+- `ui/core.js`：
+  - `validateExternalUrl` / `validateNotifyDraft` / `describeHotkeyConflict`：在页面侧做与宿主一致的预校验和错误映射（最终仍以宿主返回为准）。
+  - `buildFilePreview` / `base64PrefixBytes`：文件选择只读后的**前缀预览**（文本只解前几 KiB、二进制只做头部分类与摘要），不整段展示 base64。
+  - `buildWavBase64`、`audioSharedFromPlay`、`sanitizePrefs`：运行时合成 WAV、播放状态与 KV 偏好的归一化。
+- `ui/app.js`：
+  - 5 项能力各自的 UI 与结果处理：通知 `sent` / `skipped` / 失败；热键成功 / 冲突 / 被禁用 / 后端不可用；外链非法 URL 与打开失败；文件取消 / 过多 / 过大；音频单实例与停止。
+  - **热键归属**：侧栏（单实例）在加载时注册两个热键并承载回调；`window` 可多开所以只展示共享状态、不重复注册，需要时通过 `surface.open("sidebar", ...)` 打开侧栏。宿主把 `hotkey.trigger` 推给该插件所有驻留区，这样可避免多次执行。
+  - 宿主缺失时禁用能力按钮并显示说明，不伪造成功。
+- `ui/index.html` 的 CSP meta 与 `./core.js` → `./app.js` 的 `defer` 顺序；`ui/assets/chime.wav`、`beep.wav` 作为 `plugin-asset` 本地音频；`ui/icon.svg` 纯静态图标。
+- `tools/check_static.py`：如何在不装客户端的情况下验证静态资源、CSP 与桥使用面。
+
+### 改造建议
+
+- 这是最好的「只加一个系统能力」起点：保留 `core.js` 的 `{ok, kind, title, detail, code, reason, hint}` 归一化思路，删掉不需要的能力与声明（只留你用到的 `capabilities`、`hotkeys`、`surfaces`）。
+- 需要多开窗口且用热键时，沿用「只让单实例驻留区注册热键」的约定；如果坚持多实例注册，让每个实例的处理幂等（例如都写同一个 KV 目标值）。
+- 音频素材可换成你自己的本地 WAV/MP3/OGG（放 `ui/assets/` 用 `plugin-asset`，或写入专属目录用 `plugin-data`）；注意 `audio.play` 不接收远程 URL。
+- 不要照抄样例的 `official.*` ID、名称或「YBBubble 官方」署名；不要把样例里的演示文案搬进你的插件说明。
+
+## sample-sidebar-api · 侧栏·账号与角色 {: #sidebar-api }
+
+**用途**：一个右侧栏插件，展示当前登录账号、只读权限、角色扫描清单与 ESI 角色档案；用 KV 记住显示偏好；所有平台数据经 `host.platform.request` 读取；可选演示 `notify.send`。不接触 token、不直连网络。
+
+### manifest 要点
+
+| 字段 | 值 / 说明 |
+|---|---|
+| `id` / `name` / `version` | `official.sample-sidebar-api` / 侧栏样例 · 账号与角色 / `1.0.0` |
+| `surfaces` | 仅 `sidebar: [{id:"main", title:"账号与角色"}]` |
+| `platformScopes` | `platform.me.read`、`platform.characters.read`、`platform.esi.read`（全部实际使用） |
+| `capabilities` | 仅 `notify.send`（可选演示；不声明 hotkey/audio/file/external） |
+| `events` / `hotkeys` / `origins` | 均为 `[]`（无事件/热键/外部直连；CSP `connect-src 'none'`） |
+| `notifications` | `enabled: true`，`purpose` 说明保存设置后的可选提醒与手动测试通知 |
+| `settings.schema` | `compact`、`refreshSeconds`（0 或 15–3600 秒，0 为关闭）、`theme`、`notifyOnSave`；实际 KV：`prefs.v1`、`meta.lastRefreshAt` |
+
+### 适合读的代码点
+
+- `ui/core.js`：
+  - `PLATFORM_SCOPES` / `PLATFORM_ENDPOINTS`：把 scope 与**实际调用的 5 个只读目标**对应起来：`/me`、`/me/permissions`、`/characters/reports/me`、`/esi/characters/{id}`、手动触发的角色报告聚合（`/characters/reports`，需管理权限）。没有超出允许清单的端点、没有 headers/Authorization。
+  - `requestPlatform`：统一处理宿主本地门禁错误（`CAPABILITY_NOT_DECLARED`、`SCOPE_NOT_GRANTED`、`TOKEN_EXPIRED`、`RATE_LIMITED`、`UPSTREAM_ERROR` 等）与上游 `{status, data}`；`classifyHostError` / `classifyPlatformResponse` 区分「未登录 401」「无权限 403」「限流 429」「超时/网络」「scope 未授权」。
+  - `normalizeMe` / `normalizePermissions` / `normalizeReports` / `normalizeEsiResponse` / 报告汇总的归一化：对响应做防御式归一化，不假定字段一定存在。
+  - `sanitizePrefs` / `validatePrefsDraft` / `normalizeRefreshSeconds` / `normalizeKvChange`：偏好校验、刷新间隔夹值、KV 变更归一化。
+  - `notifySkipLabel`：把 `MASTER_DISABLED` / `DND` / `PLUGIN_DISABLED` 当正常结果展示。
+- `ui/app.js`：自动刷新与手动刷新、登录失效暂停刷新、429 倒计时/顺延、空态、错误态、`kv.onChange` 同步其他驻留区；演示手动查询角色报告聚合时对 403 如实提示（不自动调用、不翻页、不绕过）。
+
+### 改造建议
+
+- 替换数据展示时，**只从 9 个允许的只读目标里选**；需要额外平台数据时，说明需求向官方反馈，不要改 URL 直连。平台 scope 必须与实际调用一一对应。
+- 保留「宿主错误 reject」与「上游非 2xx resolve `{status, data}`」两条错误路径的区分；不要把 403 当空列表，不要把 401 当网络错误重试。
+- 403 可能来自用户真实权限不足（例如角色报告聚合需管理权限、仅橙/黄马可读），即使 scope 已授权也会发生；UI 要如实展示权限不足。
+- 请求预算：自动刷新间隔别太小（样例非零最小 15 秒）；尊重 `RATE_LIMITED` 的 `retryAfter`；上游 429 也要退避。
+- 偏好继续放 `host.kv`（并保留 `kv.onChange` 自己的写入不回推的处理）；不要改成 `localStorage`。
+
+## sample-overlay-voice · 置顶语音 HUD {: #overlay-voice }
+
+**用途**：一个置顶、默认点击穿透的语音 HUD，订阅本地语音与客户端生命周期事件，显示连接状态、当前频道与成员；用 KV 保存偏好并在多个 HUD 实例间同步；一个全局热键切换紧凑/展开；可选的断开通知。不调用平台 API、不直连网络、不接触 token。
+
+### manifest 要点
+
+| 字段 | 值 / 说明 |
+|---|---|
+| `id` / `name` / `version` | `official.sample-overlay-voice` / 语音 HUD / `1.0.0` |
+| `surfaces` | 仅 `overlay: [{id:"hud", title:"语音 HUD", multiOpen:true, alwaysOnTop:true, defaultMonitor:"primary", interaction:{default:"click-through", userSwitchable:true}}]` |
+| `capabilities` | `notify.send`、`hotkey.global`（均实际使用） |
+| `events` | 全部 4 个 topic：`voice.connection.changed`、`voice.channel.changed`、`voice.members.changed`、`client.lifecycle` |
+| `hotkeys` | `toggle-compact`，默认 `Ctrl+Alt+Shift+H`，用途：切换紧凑/展开（写入共享 KV，多开同步） |
+| `platformScopes` / `origins` | 均为 `[]`（不调用平台、不直连；CSP `connect-src 'none'`） |
+| `notifications` | `enabled: true`，`purpose`：断开提醒（默认关闭，可在 HUD 设置开启）与手动测试通知 |
+| `settings.schema` | `compact`、`maxMembers`（3–20，默认 6）、`opacityPercent`（60–100 整数，默认 90）、`theme`、`notifyOnDisconnect`；实际 KV：`prefs.v1` |
+
+### 适合读的代码点
+
+- `ui/core.js`：
+  - `EVENT_TOPICS` 与四个 topic 的状态归约：连接状态、频道、成员、`client.lifecycle` 的清理语义；展示模型（状态/频道/成员/空态/错误态）由状态派生。
+  - `loadPrefs` / `savePrefs` / `subscribeKvChanges` / `applyKvChange` / `isDraftDirty`：偏好校验、KV 变更跨实例同步、未保存表单保护（别人改了偏好时不要覆盖正在编辑的草稿）。
+  - `buildDisconnectNotification` / `sendNotification` / `notifySkipLabel`：可选断开提醒与测试通知，`skipped` 按正常结果处理。
+  - `registerToggleHotkey` / `classifyHotkeyError` / `hotkeyHint`：热键注册、冲突/禁用/不可用时的降级（不阻塞 HUD，按钮仍可切换）。
+- `ui/app.js`：
+  - 启动顺序：`getContext()` 拿实例号 → 并行读 KV 偏好、订阅 `kv.onChange`、注册热键、订阅事件并读 `events.getContext()` 初始快照；之后由推送驱动刷新。
+  - **交互模式**：overlay 默认 `click-through`，页面收不到鼠标/键盘；页面**无法读取**当前交互模式，样例只根据最近是否收到过指针事件提示「可交互」。紧凑/展开靠热键，设置面板打开时不响应热键以免覆盖未保存表单。
+  - 多开：`multiOpen:true` 时每个实例都有自己的 `instanceId`；KV 变更与热键推送让所有实例对齐到同一目标值（自写不回推，其他实例收 `kv.onChange` 幂等对齐）。
+- `ui/index.html`（按 overlay 默认 320×180 尺寸设计的 HUD 布局，可随实际窗口缩放）与 `ui/styles.css`（不透明度、紧凑视图、深/浅色）。
+
+### 改造建议
+
+- 只有确实需要「始终置顶 + 桌面浮层」才用 `overlay`；按 manifest `interaction.default` 生效，当前客户端主界面没有交互模式切换入口（`userSwitchable` 为预留声明），推荐保持默认 `click-through` 并把核心操作设计为不依赖鼠标（如全局热键），同时保证纯展示/事件/KV 逻辑在无点击时也正常工作。
+- 页面读不到交互模式，所以不要显示「当前可交互/已锁定」这类无法验证的硬状态；用「最近是否收到指针事件」之类的诚实提示。
+- 事件处理要防御式：字段缺失、重复事件、乱序、登出/切换账号时清掉上一账号的显示状态；事件只是通知，不是指令。
+- 多开时注意热键回调幂等：样例让每个实例都切到同一个共享目标值（最终一致）；如果你的逻辑不幂等，就只在单实例注册。
+- 不要默认开启断开通知；通知由用户可选启用，且尊重总开关/勿扰/单插件开关。
+
+## sample-data-panel · 角色数据面板 {: #data-panel }
+
+**用途**：同一份页面同时适配右侧栏与独立窗口，展示账号、权限快照、角色报告、ESI 档案、批量名称补全、ID→名称速查、收藏与显示偏好；演示多驻留区、多接口编排、只读权限边界与 KV 收藏同步。
+
+### manifest 要点
+
+| 字段 | 值 / 说明 |
+|---|---|
+| `id` / `name` / `version` | `official.sample-data-panel` / 角色数据面板 / `1.0.0` |
+| `surfaces` | `sidebar: [{id:"main", title:"角色数据"}]`；`window: [{id:"main", title:"角色数据面板", multiOpen:true}]` |
+| `platformScopes` | `platform.me.read`、`platform.characters.read`、`platform.esi.read`（全部实际使用） |
+| `capabilities` | 仅 `notify.send`；`events` / `hotkeys` / `origins` 均为 `[]` |
+| `notifications` | `enabled: true`，保存设置后的可选提醒与手动测试通知 |
+| `settings.schema` | `theme`、`compact`、`hideEmpty`、`refreshSeconds`、`notifyOnSave`、`favoriteCharacterIds`（≤ 100）；实际 KV：`prefs.v1`、`favorites.v1`、`meta.lastRefreshAt`；不保存 token/凭据/平台数据 |
+
+### 适合读的代码点
+
+- `ui/core.js`：
+  - `PLATFORM_ENDPOINTS` / `PLATFORM_CALLS`：明确列出 7 个只读目标与调用参数：`GET /me`、`GET /me/permissions`、`GET /characters/reports/me`、`GET /characters/reports`（仅手动按钮触发）、`GET /esi/characters/{id}`、`POST /characters/enrich`（body 仅 `{character_ids:[…]}`，最多 100）、`GET /esi/universe/names?ids=…`。
+  - `loadDashboard` / `loadEsiProfile` / `loadEnrichProfiles` / `loadUniverseNames` / `buildEnrichIds`：首屏快照与补全、档案读取、名称速查、角色报告聚合（需管理权限）的编排与降级。
+  - `normalizeMe` / `normalizePermissions` / `normalizeReports` / `normalizeEsiCharacter` / `normalizeEnrich` / `normalizeUniverseNames` 与报告汇总的归一化：对每个接口的响应做形状校验与归一化，缺字段/降级（如 `stale`）有明确处理。
+  - `sanitizePrefs` / `validatePrefsDraft` / 收藏归一化：KV 偏好与 `favorites.v1` 的读写、去重、最多 100、跨驻留区 `onChange` 同步。
+- `ui/app.js`：
+  - `host.getContext()` 识别当前是 `sidebar` 还是 `window`（实例号不同），同一页面自适应窄/宽布局与顶栏「在独立窗口打开 / 再开一个窗口 / 在侧栏打开」的显隐。`surface.open` 只打开 manifest 声明的驻留区。
+  - 「报告汇总」是**手动**按钮（对应 `GET /characters/reports`）：仅橙/黄马可读，其他账号 403 时如实提示；不自动调用、不翻页、不绕过。
+  - `POST /characters/enrich` 是语义只读的批量补全（最多 100 个 ID），失败时名称回退 ID 并提示重试；`/esi/universe/names` 非法输入在页面预校验、不发请求。
+  - 收藏星标即时写入 `favorites.v1`，设置区可移除/清空；`kv.onChange` 同步其他驻留区；失败回滚。
+
+### 改造建议
+
+- 多驻留区复用同一页面时，不要假设自己在 `sidebar` 或 `window`；用 `getContext().surface` / `instanceId` 决定布局与行为；`surface.open` 的类型与 id 必须已在 `surfaces` 声明。
+- 角色报告聚合、`enrich`、`universe/names` 都是可选的加分功能：先保证 `/me` + 角色列表 + 偏好/收藏可用，再逐项接入；每接一个接口都确认 scope 已声明且用户确实有权限。
+- 严格区分「用户无权限（403）」「未登录（401）」「限流（429）」「网络/超时」；403 不应触发重试循环或空数据伪装。
+- 平台数据不要整份落到 KV 或 `localStorage`；样例只存偏好/收藏/刷新时间。收藏与偏好用 KV 并处理 `kv.onChange` 的自写不回推。
+- 这是四个样例里最复杂的一个；建议先读完前三个，再按「`core.js` 数据层 → `app.js` 渲染 → 客户端验收」的顺序拆解。
+
+## 改造与复用建议（通用）
+
+1. **复制目录，改身份**：把样例目录（如 `sample-sidebar-api/`）复制成你自己的项目，修改 `manifest.json` 的 `id`、`name`、`version`、`description`、`author`、`icon` 等；不要沿用 `official.*` ID 或官方样例名称发布自己的插件。
+2. **删掉不用的声明与代码**：只保留实际用到的 `surfaces`、`capabilities`、`platformScopes`、`events`、`hotkeys`、`origins`；同步删掉没用到的按钮/日志/测试。权限越少，用户越信任。
+3. **保持纯静态与 CSP 干净**：继续用 `ui/index.html` + 本地脚本/样式；不要引入运行时 CDN、内联脚本、远程字体；若要使用框架，构建后把运行时打进 `ui/`。
+4. **保留 core/app 分层与错误归一化**：纯逻辑放 `core.js`（可在 Node 里自己测），DOM 放 `app.js`；所有宿主调用集中封装，错误显示成用户能懂的文案，不把原始错误对象直接渲染。
+5. **清掉开发痕迹**：样例里的演示文案、mock 数据、截图、测试日志不要复制进你的插件、README 或发布材料。公开说明以本仓库文档为准。
+6. **重新自检**：替换素材/代码后运行 `python tools/build_zip.py` 与 `python tools/check_static.py --zip dist/<你的包>.zip`；检查 ZIP 只含 `manifest.json` + `ui/**`；在真实客户端重新安装并验收。
+7. **不要直接搬运的内容**：`tools/`、`README.md` 不进 ZIP；演示文案与截图只用于开发；样例的「官方」署名与 `official.*` 命名空间属于官方样例，不要冒用。
+
+## 延伸阅读
+
+- [5 分钟写出第一个插件](getting-started.md)：从零做出可安装的最小插件。
+- [构建、校验与测试](testing.md) 与 [本地开发与安装](local-development.md)：完整自检与本地验收流程。
+- [Host Bridge API](../reference/host-bridge.md) 与 [平台只读 API](../reference/platform-api.md)：样例中每个调用对应的契约。
+- [界面与驻留区](surfaces-and-ui.md)：sidebar / window / overlay 的声明与行为。
+- [权限、安全与沙箱](permissions-and-security.md)：每个样例为什么声明这些权限、如何最小化。
+- [错误码与排障](troubleshooting.md)：样例自检通过但真实客户端异常时怎么查。
+- 官方样例仓库：<https://github.com/3v-tech/ybbubble-plugin-sample>；文档站：<https://3v-tech.github.io/ybbubble-plugin-docs/>。
