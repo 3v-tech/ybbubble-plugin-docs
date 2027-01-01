@@ -2,7 +2,7 @@
 
 > 在真实客户端里迭代插件：改 `ui/` → 打包 → 「安装本地插件」/覆盖 → 调试 → 再打包。也说明本地安装的强风险确认、覆盖语义、远端 URL 导入、本地链接触发与安全边界。
 >
-> **适用版本**：插件 API 1.0（`apiVersion: "1.0"`）· **最后核对**：2026-12-27
+> **适用版本**：插件 API 1.0（`apiVersion: "1.0"`）· **最后核对**：2027-01-02
 
 本页假设你已经有一个能打包的插件项目（没有的话先做 [5 分钟写出第一个插件](getting-started.md)）。包结构规则见 [插件包结构](package-format.md)，字段见 [manifest.json 参考](manifest.md)，自测方法见 [构建、校验与测试](testing.md)。
 
@@ -26,6 +26,7 @@
 几个关键事实：
 
 - **没有热更新**：本地插件不会自动重新加载。覆盖安装后旧的插件界面会被释放，需要重新点开 rail 图标 / 重新打开窗口或浮层来加载新版本。
+- **插件功能默认开启**：客户端「设置 → 启用插件功能」默认打开（重启保持），可在该处关闭再打开；运维显式设置环境变量 `YBBUBBLE_PLUGINS_ENABLED`（`1/true/on/yes` 或 `0/false/off/no`）时强制以环境变量为有效值。关闭总开关后回环 `/plugins/install` 返回 503 提示页、桥调用返回 `PERMISSION_DENIED`（`PLUGINS_DISABLED`）。
 - **没有开发服务器直连**：插件页面由宿主从已安装的包内 `ui/**` 提供，不是从 `localhost` 加载。浏览器静态预览只用于看样式与无宿主降级，见下文。
 - **安装入口不止本地 ZIP**：安装弹窗默认「本地 ZIP」，选择步骤顶部可切换「远端 URL」；本机还可用本地回环链接唤起客户端的安装确认（见下文）。两种导入最终都按未签名本地包处理，来源徽标为「未认证」，并强制未认证风险确认。
 - **没有开发者自助上架**：本地安装只在当前客户端生效。官方市场只由 YBBubble 官方团队（管理员）在内部管理后台上传与管理；没有开发者中心、个人上传、自签上架。详见 [发布与上下架](publishing.md)。
@@ -73,7 +74,7 @@ my-plugin/
 | 样例 | 形态 | 值得参考的模式 |
 |---|---|---|
 | `sample-sidebar-api` | 仅右侧栏 | 平台只读调用与错误归一化、KV 偏好、通知、主题/紧凑、自动刷新与请求预算 |
-| `sample-overlay-voice` | 仅置顶浮层 | 语音本地事件、KV 多实例同步、全局热键切换、可选通知、点击穿透下的输入降级 |
+| `sample-overlay-voice` | 侧栏控制面板 + 置顶浮层 | 侧栏 `surface.open/focus/close` 一键控制浮层（`entry.js` 入口分流）、语音本地事件、KV 多实例同步、全局热键切换、透明 HUD |
 | `sample-data-panel` | 侧栏 + 独立窗口 | 同一份页面服务多个驻留区、ESI 档案补全、收藏/偏好、窗口多开与跨驻留区同步 |
 | `sample-capabilities` | 侧栏 + 窗口 | 5 项系统能力：通知、全局热键、外链、文件选择读取、本地音频 |
 | `sample-react-sidebar` | 仅右侧栏（React + Vite + TypeScript） | 框架工程结构、`base: './'` 相对资源、CSP 友好构建、`host.kv` 保存、无宿主降级、不用表单提交的保存按钮 |
@@ -81,7 +82,7 @@ my-plugin/
 每个样例自带 `README.md`、`tools/build_zip.py`、`tools/check_static.py`（`sample-capabilities` 另带 `tools/gen_audio.py`），用于构建与静态自检；它们不附带自动化测试。`sample-react-sidebar` 需要 Node.js ≥ 22.12 + npm 先执行 `npm ci && npm run build`，其余 4 个不需要 Node；React/Vite 开发流程见 [React/Vite 开发指南](react-vite.md)。它们展示的是一种可靠做法，**不是发布所必需**：你可以只借用 `build_zip.py` 与自检脚本，也可以按自己的项目组织测试。样例导览见 [官方样例导览](samples.md)。
 
 !!! note "样例 README 与文档不一致时"
-    样例 README 按公开口径维护；如个别处与当前客户端行为不一致，**以当前客户端实际行为与本文档为准**：入口是「安装本地插件」，没有「签名上传」，当前主界面也没有窗口/浮层管理面板。权威说明以本文档与 [Host Bridge API](../reference/host-bridge.md) 为准。
+    样例 README 按公开口径维护；如个别处与当前客户端行为不一致，**以当前客户端实际行为与本文档为准**：本地入口是「安装本地插件」，没有「签名上传」；窗口/浮层控制入口在「插件 → 已安装 → 该插件 → **窗口与浮层**」详情控制区。权威说明以本文档与 [Host Bridge API](../reference/host-bridge.md) 为准。也可以直接从样例仓库 [GitHub Releases](https://github.com/3v-tech/ybbubble-plugin-sample/releases) 下载预构建样例 ZIP 与 `sha256sums.txt` 试用。
 
 ## 本地安装：完整流程与强风险确认
 
@@ -142,10 +143,10 @@ GET http://127.0.0.1:60731/plugins/install?url=<URL 编码后的 zip 下载地�
 
 **客户端行为**（插件功能已启用时）：
 
-1. 收到请求后唤起/恢复主窗口，切到「插件 → 已安装」，弹出确认框：标题「收到插件安装请求」，说明「是否安装来自以下地址的插件？」，显示完整 URL；按钮为「取消」/「继续安装」（默认焦点在「取消」）。
+1. 请求进入客户端有界的待确认队列（TTL 10 分钟、上限 16 条，先进先出）并通知前端；客户端唤起/恢复主窗口，切到「插件 → 已安装」，弹出确认框：标题「收到插件安装请求」，说明「是否安装来自以下地址的插件？」，显示完整 URL；按钮为「取消」/「继续安装」（默认焦点在「取消」）。冷启动时尚未挂载监听也不易丢请求：前端挂载时会认领未过期的待确认请求；若当前在登录页收到请求，不强行跳页，会显示轻量提示「收到插件安装请求，登录后可在插件页确认」，进入语音页后自动打开插件页确认弹窗；登出/会话重置会清掉未确认弹窗。
 2. 点「取消」：不下载、不安装。
 3. 点「继续安装」：打开远端安装弹窗（标题「安装远端插件」）→ 下载校验/预览（不写盘）→ 用户必须勾选未认证风险确认并点击「我已知晓风险，继续安装」→ 安装。**在用户在确认框点击「继续安装」之前，客户端不会下载或安装任何内容；整个流程绝不会静默安装。**
-4. 在浏览器中打开该链接会看到一个自包含提示页：标题「插件安装请求已发送」，正文「已唤起歪比爸宝。请在客户端弹窗中确认是否安装该插件；在你确认前不会下载或安装任何内容。」
+4. 在浏览器中打开该链接会看到一个自包含提示页（标题「插件安装请求已发送」，提示安装请求已送达客户端、请在客户端弹窗中确认）。
 
 **参数与响应规则**：
 
@@ -226,9 +227,12 @@ Start-Process ("http://127.0.0.1:60731/plugins/install?url=" + [uri]::EscapeData
 | 能力未声明 | `CAPABILITY_NOT_DECLARED`，`details.capability` 指出缺哪项 → 检查 manifest 的 `capabilities` |
 | 事件未声明 | `CAPABILITY_NOT_DECLARED`，`details.reason: "EVENT_NOT_DECLARED"` → 检查 `events` |
 | 平台范围未声明/未授权 | `SCOPE_NOT_GRANTED`，`details.scope` → 针对该范围提示，其它面板照常工作 |
+| 会话已结束 / 切换 / 被下线后旧页面调用 | `SESSION_CHANGED` → 会话代次已变更：停止定时器与自动刷新，提示用户重新打开面板，不要带旧状态重试 |
 | 未登录 / 登录过期 | `TOKEN_EXPIRED`（`details.reason: "NOT_AUTHENTICATED"`）→ 提示重新登录并暂停自动刷新，提供手动重试 |
+| 换票临时故障 / 网络失败 | `UPSTREAM_ERROR`，`details.reason` 为 `TOKEN_UNAVAILABLE` / `TOKEN_NETWORK` → 指数退避稍后重试，**不要**直接判定用户退出登录 |
+| 平台控制信号 | 账号吊销（`AUTH_TOKEN_REVOKED`）、强制下线、客户端强制升级由宿主接管：桥收到结构化错误而非普通 401 body → 按 `code`/`message` 提示并暂停自动刷新，不要循环重试 |
 | 平台调用限流 | `RATE_LIMITED`，带 `retryAfter` 秒 → 倒计时并延后自动刷新，不要立即重试 |
-| 上游 HTTP 错误 | `platform.request` **不 reject**，而是 resolve `{ status, data }`：按 401/403/429/5xx 分支展示 |
+| 上游普通业务 HTTP 错误 | `platform.request` **不 reject**，而是 resolve `{ status, data }`：按 403/404/429/5xx 等分支展示（普通过期 401 已由宿主自动刷新重试） |
 | 旧宿主无此方法 | `NOT_IMPLEMENTED` 或 `typeof` 检测缺失 → 禁用对应功能并提示升级，不崩溃 |
 | 通知被跳过 | `notify.send` resolve `{ skipped: true, reason }` → 属正常，不重试、不回滚保存 |
 
@@ -276,17 +280,17 @@ CSP `meta` 在静态预览时也会生效：内联脚本、远程资源同样会
 - **没有内联脚本**：`<script>...</script>` 里的代码、`onclick="..."`、`javascript:` URL、`eval`、`new Function` 都不会执行/被拦截。脚本写成 `./app.js` 等本地文件，用 `<script src="./app.js" defer>` 或 `type="module"` 引入。
 - **保存/提交类交互**：冻结 CSP 含 `form-action 'none'`，侧栏 iframe 的 `sandbox` 也没有 `allow-forms`，所以不要用 `<form>` 提交、`type="submit"` 或 `submit` 事件监听做「保存」。改用 `<button type="button">` + `click` 监听，用 JS 读取输入框/下拉框/复选框的值；不要依赖 Enter 提交。详见[保存/提交类交互](troubleshooting.md#form-submit)。
 - **样式**：`style-src` 允许 `'unsafe-inline'`，所以内联 `<style>` 与 `style="..."` 可用；但不要加载远程 CSS、远程字体或 `@import` 远程地址。字体用系统字体栈或本地字体文件（`font-src 'self' data:`）。
-- **资源用相对路径**：`./styles.css`、`./app.js`、`./assets/chime.wav`。不要用 `/app.js`（会指向插件源根而非 `ui/`）、不要用 `../`（越界）、不要加载远程图片/字体/脚本（`img-src`/`font-src`/`script-src` 都不放行远程）。
+- **资源优先用 `./` 相对路径**：`./styles.css`、`./app.js`、`./assets/chime.wav`。宿主现在会在 serve 时把 HTML 中根相对 `src="/..."` / `href="/..."`（非 `//`）重写为相对路径（`/ui/x` 去掉前缀，其它 `/assets/x` 去掉前导 `/`），并处理 CSS 常见 `url(/assets/...)`，所以 `/assets/...` 也能加载；但 `./` 相对路径不依赖重写规则，仍是最稳妥推荐（打包工具设 `base: './'`），不要用 `../` 越界，也不要加载远程图片/字体/脚本（`img-src`/`font-src`/`script-src` 都不放行远程）。
 - **网络**：默认 `connect-src 'none'`，页面不能 `fetch`/XHR/WebSocket/EventSource。平台数据走 `host.platform.request`；确实要直连的外部服务才声明 `origins`，并保持页面 `meta` CSP 的 `connect-src` 与之一致（或省略 `meta`）。`origins` 只放行 `connect-src`，不会放行远程脚本/图片/样式/字体。
 - **不要用 `innerHTML` 拼接数据**：来自平台、事件、文件的数据一律用 `textContent` / DOM API 渲染；不要 `document.write`、`window.open`、`postMessage`、`localStorage`（见下）。
 - **外部链接**：不要用 `<a href="https://...">` 打开外链——在 `window`/`overlay` 会被导航允许列表拦截；在侧栏 iframe 里可能把插件页面本身导航走，从而失去宿主桥。声明 `external.open` 能力后调用 `host.openExternal("https://...")`，由宿主校验并用默认浏览器打开。
-- **存储**：所有插件的界面都由宿主从同一个插件资源来源加载，`localStorage`、`sessionStorage`、IndexedDB 在**不同插件之间共享**，且不保证持久。把它们仅当临时 UI 缓存并给 key 加插件前缀；偏好与私有数据一律走 `host.kv` / `host.fs`（按插件 + 当前用户隔离）。**不要用 `document.cookie`**。
+- **存储**：侧栏 iframe 为 `sandbox="allow-scripts"` 的 **opaque origin**，插件之间无法互读 DOM，`localStorage`、`sessionStorage` 与 IndexedDB **在侧栏内被浏览器禁用**（访问抛 `SecurityError`），`document.cookie` 也不可用。持久化与跨页面共享状态一律走 `host.kv` / `host.fs`（`kv` 按「插件 + 当前账号」隔离，`fs` 按插件隔离）；原生 window/overlay 为保持行为一致也统一用 `kv.*`。
 - **主题**：宿主不会通过 `getContext()` 告诉插件当前应用内主题。`prefers-color-scheme` 反映系统/WebView 配色；可以提供自己的主题偏好（存 `host.kv`），例如 `auto / light / dark`，并在 `html[data-theme]` 上切换自己的 token。深色与浅色都要保证可读性。
 - **响应式**：侧栏视口宽度随主窗口变化，`window` 默认 560×720（最小 320×240），`overlay` 默认 320×180（最小 120×64）。不要写死宽度或依赖固定视口高度；用流式布局、`overflow-wrap:anywhere` 处理长文本、页面内部纵向滚动。详见 [界面与驻留区](surfaces-and-ui.md)。
 
-### 关于开发期使用 `localStorage`
+### 关于开发期不要使用 `localStorage`
 
-`localStorage` 不是持久化 API：它和其他插件共享源、可能被用户清理、在重装/换机后不保证存在。对于「问候语」这类用户数据请用 `host.kv`；对于确实只用于当前页面 UI 的草稿缓存（如未保存的表单草稿），可以用 `sessionStorage` 或带前缀的 `localStorage`，但必须允许它丢失，并在启动时用 KV 中的值覆盖/校验。
+侧栏已改为 `sandbox="allow-scripts"` 的 opaque origin（不再带 `allow-same-origin`）：旧资料里「所有插件共享 localStorage、只能当临时缓存」的说法已经过时——现在侧栏里**访问 `localStorage`/`sessionStorage` 直接抛 `SecurityError`**，IndexedDB 也不可用。无论是「问候语」等用户数据还是页面草稿缓存，都不要依赖浏览器存储；请用 `host.kv` 保存，当前页面的未保存表单草稿放内存变量即可。原生 window/overlay 推荐同样统一使用 `kv.*`。
 
 ## 版本号与重装
 
@@ -316,7 +320,7 @@ CSP `meta` 在静态预览时也会生效：内联脚本、远程资源同样会
 | 页面显示「未检测到插件宿主」 | 你是否在普通浏览器里打开的？如果是在客户端里，确认打开的是 rail 中的插件界面，而不是把 `ui/index.html` 拖进浏览器；必要时用 `getContext` 的返回值确认。 |
 | 按钮/输入框全部禁用 | 检查 `hasRequiredHost` 之类的探测逻辑：宿主存在时才会启用；或旧宿主缺少方法（`NOT_IMPLEMENTED`）时禁用并提示升级。 |
 | 覆盖安装后还是旧界面 | 确认重新打包并选择了新 ZIP；覆盖后需重新点开 rail 图标/重开窗口。刷新 DevTools 不一定有效——重新打开界面才会重新加载。 |
-| 数据没保存 / 多窗口不同步 | 是否用了 `localStorage` 而不是 `host.kv`？写 KV 成功后当前页面不会收到自己的 `kv.onChange`，要自己更新 UI；其它窗口/侧栏才需要监听 `onChange`。 |
+| 数据没保存 / 多窗口不同步 | 是否误调了侧栏禁用的 `localStorage`（抛 `SecurityError`）而没有用 `host.kv`？写 KV 成功后当前页面不会收到自己的 `kv.onChange`，要自己更新 UI；其它窗口/侧栏才需要监听 `onChange`。 |
 | 点击保存没反应 / 状态一直「未保存」/ KV 没写入 | 是否用了 `<form>` 提交、`type="submit"` 或 `submit` 监听？CSP `form-action 'none'` 与侧栏无 `allow-forms` 会拦截；改用 `<button type="button">` + `click`，见[保存/提交类交互](troubleshooting.md#form-submit)。 |
 | 远端 URL 导入时提示「无法下载插件」 | 地址是否合法（`https://`，本机联调可用 `http://127.0.0.1` / `http://localhost` / `http://[::1]`）？是否带账号密码、`#` 片段或控制字符？是否超过 5 次重定向、60 秒总超时或 64 MiB 下载上限？见[从远端 URL 导入](#remote-url)。 |
 | 本地链接触发安装没反应 / 浏览器提示无法连接 | 客户端是否正在运行（运行即监听 60731，无需先启用插件功能）？端口是否为默认 `60731`？`url` 参数是否用 `[uri]::EscapeDataString(...)` 正确编码且只出现一次？插件功能未启用时返回 503 提示页、不唤起窗口；客户端未运行时连接失败，不会自动拉起。见[用本地链接唤起安装确认](#install-link)。 |

@@ -2,7 +2,7 @@
 
 > YBBubble 官方维护了 5 个可运行的插件样例，覆盖侧栏、独立窗口、置顶浮层、主要宿主能力，以及用 React + Vite + TypeScript 构建插件的完整工程。本页帮你选对阅读顺序、看懂每个样例的 manifest 与代码入口，并把它们构建、自检、安装到客户端里跑起来。
 >
-> **适用版本**：插件 API 1.0 · 2026-12-28 核对
+> **适用版本**：插件 API 1.0 · 2027-01-02 核对
 
 !!! info "样例是什么、不是什么"
     - 样例是**官方维护的参考实现**，公开在 [`3v-tech/ybbubble-plugin-sample`](https://github.com/3v-tech/ybbubble-plugin-sample)，仓库根目录即 5 个样例目录。可以直接复制、裁剪、改造后作为你自己的插件起点。
@@ -17,7 +17,7 @@
 |---|---|---|---|---|---|
 | [`sample-capabilities`](https://github.com/3v-tech/ybbubble-plugin-sample/tree/main/sample-capabilities) | `official.sample-capabilities` | 系统能力演示：通知、热键、外链、文件读取、专属目录、音频 | `sidebar`（能力演示）+ `window`（可多开） | 全部 5 项系统能力；无平台 scope / 事件 / origins | 5 项 `host.*` 能力的调用与错误映射、热键归属、专属目录与本地音频 |
 | [`sample-sidebar-api`](https://github.com/3v-tech/ybbubble-plugin-sample/tree/main/sample-sidebar-api) | `official.sample-sidebar-api` | 侧栏·账号与角色：账号、权限、角色报告、ESI 档案 | `sidebar` | 3 个平台只读 scope + `notify.send` | 平台只读调用、错误/限流/无权限处理、KV 偏好、主题/紧凑、自动刷新 |
-| [`sample-overlay-voice`](https://github.com/3v-tech/ybbubble-plugin-sample/tree/main/sample-overlay-voice) | `official.sample-overlay-voice` | 置顶 Overlay 语音 HUD：**透明窗口圆角卡片**、连接/频道/成员、紧凑/展开、多开同步 | `overlay`（`multiOpen`、置顶、点击穿透、`transparent:true`） | `notify.send` + `hotkey.global`；4 个事件 topic；无平台 scope / origins | 事件驱动 UI、`events.getContext` + 订阅、KV 多实例同步、热键、overlay 交互模式、透明窗口与卡片背景 |
+| [`sample-overlay-voice`](https://github.com/3v-tech/ybbubble-plugin-sample/tree/main/sample-overlay-voice) | `official.sample-overlay-voice` | 侧栏控制面板 + 置顶 Overlay 语音 HUD：**透明窗口圆角卡片**、连接/频道/成员、紧凑/展开、多开同步、一键打开/聚焦/隐藏浮层 | `sidebar`（id `control` 控制面板）+ `overlay`（id `hud`，`multiOpen`、置顶、默认点击穿透、`transparent:true`） | `notify.send` + `hotkey.global`；4 个事件 topic；无平台 scope / origins | 事件驱动 UI、`events.getContext` + 订阅、KV 多实例同步、热键、`surface.open/focus/close` 控制、入口分流、透明窗口与卡片背景 |
 | [`sample-data-panel`](https://github.com/3v-tech/ybbubble-plugin-sample/tree/main/sample-data-panel) | `official.sample-data-panel` | 角色数据面板：账号、角色、ESI 档案补全、名称速查、收藏 | `sidebar` + `window`（可多开） | 3 个平台只读 scope + `notify.send` | 同一份代码适配多驻留区、`surface.open`、多接口数据编排、收藏/偏好与未保存保护 |
 | [`sample-react-sidebar`](https://github.com/3v-tech/ybbubble-plugin-sample/tree/main/sample-react-sidebar) | `official.sample-react-sidebar` | React 侧栏便签：读取上下文、`host.kv` 保存便签与紧凑偏好、无宿主降级 | `sidebar` | 无（仅默认 `getContext` / `kv`） | React + Vite + TypeScript 工程结构、`base: './'` 相对资源、CSP 友好构建、受控输入与按钮保存、构建/打包/静态自检 |
 
@@ -166,15 +166,17 @@ python tools/gen_audio.py --check
 
 ### 安装到客户端
 
-1. 先完成构建，得到 `dist/<样例>.zip`（`sample-react-sidebar` 请先执行 `npm ci && npm run build`）。
+> **想直接下载现成 ZIP？** 样例仓库的 [GitHub Releases](https://github.com/3v-tech/ybbubble-plugin-sample/releases) 页提供预构建的 5 个样例 ZIP 与 `sha256sums.txt` 校验清单，下载后可跳过第 1 步直接安装（仍按本地未签名包走风险确认；导入前可按需核对 sha256）。
+
+1. 先完成构建，得到 `dist/<样例>.zip`（`sample-react-sidebar` 请先执行 `npm ci && npm run build`）；或从上述 GitHub Releases 下载预构建 ZIP。
 2. 打开 YBBubble 客户端 → **插件页 → 已安装 → 安装本地插件**。弹窗默认「本地 ZIP」；选择该 ZIP 后点「下一步」（本页以本地 ZIP 为例；弹窗顶部也可切换「远端 URL」）。
 3. 选择步骤警告标题为「本地插件为未认证来源」，正文为「无法确认来源与安全性，请仅安装你信任的来源。」。校验后进入确认步骤，标题为「确认安装未认证插件」：**不重复显示未认证警告**，会展示名称、版本、发布者、简介（只显示一行，超出用省略号，完整内容可悬停查看）与实际权限；首次安装不显示覆盖提示，已安装同 ID 时显示「已安装 vX；继续将覆盖为 vY，并保留现有数据。」。勾选「我已知晓：该插件为未认证来源，安装或覆盖现有版本的风险由我自行承担。」后点击「我已知晓风险，继续安装」确认安装（按钮还有「取消」/「返回重新选择」）。
 4. 样例是本地未签名包，来源徽标显示「未认证」是正常现象；它不会出现在市场，也不经过平台签名。
 5. 修改代码后重新 `build_zip.py`，再次「安装本地插件」覆盖即可（保留现有数据）；权限或驻留区声明变化后，以新 manifest 为准重新确认。
 6. 也支持从远端 URL 导入（弹窗顶部切到「远端 URL」，填写 HTTPS 地址；本机联调可用回环 http）或用本地回环链接 `http://127.0.0.1:60731/plugins/install?url=...` 唤起客户端确认；两者仍需勾选未认证风险确认，不会静默安装。详见[从远端 URL 导入](local-development.md#remote-url)与[用本地链接唤起安装确认](local-development.md#install-link)。
 
-!!! note "关于打开驻留区"
-    侧栏类样例启用后会出现在右侧栏。当前客户端主界面**没有独立的窗口/浮层管理面板**：`window` 可由 rail 右键菜单打开第一个声明，或由插件调用 `host.surface.open` 打开（`sample-data-panel`、`sample-capabilities` 会在界面内提供按钮）；`overlay` **只能由插件调用 `host.surface.open` 打开**，只声明 `overlay` 的插件在主界面没有入口。`userSwitchable` 当前没有主界面切换入口，`overlay` 按 manifest `interaction.default` 生效；`sample-overlay-voice` 默认是**点击穿透**，页面收不到鼠标输入，样例用全局热键 `Ctrl+Alt+Shift+H` 切换紧凑/展开（调试时可临时加 `sidebar` 声明作为入口，或参考其只读/事件逻辑）。
+!!! note "关于打开驻留区与浮层控制"
+    侧栏类样例启用后会出现在右侧栏。`window` 可由 rail 右键菜单打开第一个声明、由插件调用 `host.surface.open` 打开（`sample-data-panel`、`sample-capabilities` 在界面内提供按钮），或由详情控制区打开；`overlay` 可由插件调用 `host.surface.open` 打开，也可由用户在 **「插件 → 已安装 → 该插件 → 窗口与浮层」** 控制区手动打开/显示/隐藏/销毁、切换置顶、重置位置，并在 `userSwitchable: true` 时切换「鼠标穿透 ↔ 可交互」。`sample-overlay-voice`（v1.1.0 起）自带侧栏控制面板，点「打开 / 显示语音浮层」即可一键显示 HUD；其浮层默认是**点击穿透**（鼠标点击穿过浮层），穿透/可交互切换请到「窗口与浮层」面板操作，样例全局热键 `Ctrl+Alt+Shift+H` 在至少一个 surface 存活时可切换紧凑/展开。
 
 ### 浏览器静态预览
 
@@ -251,16 +253,16 @@ python tools/gen_audio.py --check
 - 请求预算：自动刷新间隔别太小（样例非零最小 15 秒）；尊重 `RATE_LIMITED` 的 `retryAfter`；上游 429 也要退避。
 - 偏好继续放 `host.kv`（并保留 `kv.onChange` 自己的写入不回推的处理）；不要改成 `localStorage`。保存交互保持 `<button type="button">` + `click`，不要改成表单提交。
 
-## sample-overlay-voice · 置顶语音 HUD {: #overlay-voice }
+## sample-overlay-voice · 置顶语音 HUD（含控制侧栏） {: #overlay-voice }
 
-**用途**：一个置顶、默认点击穿透、**透明窗口**的语音 HUD，订阅本地语音与客户端生命周期事件，显示连接状态、当前频道与成员；用 KV 保存偏好并在多个 HUD 实例间同步；一个全局热键切换紧凑/展开；可选的断开通知。不调用平台 API、不直连网络、不接触 token。
+**用途**：一个侧栏控制面板 + 置顶、默认点击穿透、**透明窗口**语音 HUD 的组合样例（v1.1.0 起开箱可用）：浮层订阅本地语音与客户端生命周期事件，显示连接状态、当前频道与成员；用 KV 保存偏好并在多个 HUD 实例间同步；一个全局热键切换紧凑/展开；侧栏控制面板一键打开/聚焦/隐藏浮层；可选的断开通知。不调用平台 API、不直连网络、不接触 token。
 
 ### manifest 要点
 
 | 字段 | 值 / 说明 |
 |---|---|
-| `id` / `name` / `version` | `official.sample-overlay-voice` / 语音 HUD / `1.0.0` |
-| `surfaces` | 仅 `overlay: [{id:"hud", title:"语音 HUD", multiOpen:true, alwaysOnTop:true, transparent:true, defaultMonitor:"primary", interaction:{default:"click-through", userSwitchable:true}}]` |
+| `id` / `name` / `version` | `official.sample-overlay-voice` / 语音 HUD / `1.1.0` |
+| `surfaces` | `sidebar: [{id:"control", title:"语音 HUD 控制"}]` + `overlay: [{id:"hud", title:"语音 HUD", multiOpen:true, alwaysOnTop:true, transparent:true, defaultMonitor:"primary", interaction:{default:"click-through", userSwitchable:true}}]` |
 | `capabilities` | `notify.send`、`hotkey.global`（均实际使用） |
 | `events` | 全部 4 个 topic：`voice.connection.changed`、`voice.channel.changed`、`voice.members.changed`、`client.lifecycle` |
 | `hotkeys` | `toggle-compact`，默认 `Ctrl+Alt+Shift+H`，用途：切换紧凑/展开（写入共享 KV，多开同步） |
@@ -279,11 +281,14 @@ python tools/gen_audio.py --check
   - 启动顺序：`getContext()` 拿实例号 → 并行读 KV 偏好、订阅 `kv.onChange`、注册热键、订阅事件并读 `events.getContext()` 初始快照；之后由推送驱动刷新。
   - **交互模式**：overlay 默认 `click-through`，页面收不到鼠标/键盘；页面**无法读取**当前交互模式，样例只根据最近是否收到过指针事件提示「可交互」。紧凑/展开靠热键，设置面板打开时不响应热键以免覆盖未保存表单。
   - 多开：`multiOpen:true` 时每个实例都有自己的 `instanceId`；KV 变更与热键推送让所有实例对齐到同一目标值（自写不回推，其他实例收 `kv.onChange` 幂等对齐）。
+- `ui/entry.js` + `ui/control.html` / `ui/control.js` / `ui/control.css`：
+  - 因为 `SidebarSurface` 只有 `id`/`title`、侧栏与 overlay 共用顶层 `entry`（`ui/index.html`），同步外部脚本 `entry.js` 检测 `window.self !== window.top`（在 iframe 里）时执行 `location.replace('./control.html')` 跳到侧栏控制页；原生 overlay WebView 顶层打开留在 HUD 页（`app.js` 同时有非顶层直接 return 守卫）。`control.html` 同样由宿主 token 资产路由服务并注入桥脚本，CSP meta 与 `index.html` 完全一致。
+  - `control.js` 调 `host.surface.open({ type: "overlay", id: "hud", instanceId: "1" })`、`surface.focus(...)`、`surface.close(...)`：参数用 `type` 不用 `kind`；固定 `instanceId: "1"` 复用实例避免 `multiOpen: true` 重复点击堆叠，也避免选择器多匹配报 `SURFACE_SELECTOR_AMBIGUOUS`；`close` 对 overlay 仅隐藏不销毁。状态区展示桥返回/错误 message 与 code，处理 `SESSION_CHANGED`（提示重新打开面板）。
 - `ui/index.html`（按 overlay 默认 320×180 尺寸设计的 HUD 布局，可随实际窗口缩放）与 `ui/styles.css`：`html, body { background: transparent }` + 6px 透明边距 + 半透明 `rgba(...)` 圆角卡片（`--hud-alpha` 由「不透明度」设置 60–100 控制），演示 `transparent: true` 下桌面透出；同时保持紧凑视图、深/浅色。旧客户端忽略 `transparent` 时窗口不透明，但卡片仍可读。
 
 ### 改造建议
 
-- 只有确实需要「始终置顶 + 桌面浮层」才用 `overlay`；按 manifest `interaction.default` 生效，当前客户端主界面没有交互模式切换入口（`userSwitchable` 为预留声明），推荐保持默认 `click-through` 并把核心操作设计为不依赖鼠标（如全局热键），同时保证纯展示/事件/KV 逻辑在无点击时也正常工作。
+- 只有确实需要「始终置顶 + 桌面浮层」才用 `overlay`；声明 `userSwitchable: true` 可让用户在详情「窗口与浮层」切换「鼠标穿透 ↔ 可交互」，同时推荐保持核心展示逻辑不依赖鼠标（配合侧栏控制入口与全局热键），保证 `click-through` 下也正常工作。注意桥本身没有切换交互模式的接口。
 - 页面读不到交互模式，所以不要显示「当前可交互/已锁定」这类无法验证的硬状态；用「最近是否收到指针事件」之类的诚实提示。
 - 事件处理要防御式：字段缺失、重复事件、乱序、登出/切换账号时清掉上一账号的显示状态；事件只是通知，不是指令。
 - 多开时注意热键回调幂等：样例让每个实例都切到同一个共享目标值（最终一致）；如果你的逻辑不幂等，就只在单实例注册。
@@ -341,7 +346,7 @@ python tools/gen_audio.py --check
 
 ### 适合读的代码点
 
-- `vite.config.ts`：`base: "./"`（侧栏 `iframe` 挂在 `/__iframe/<token>/ui/` 下，绝对 `/assets/...` 会 404）、`build.outDir: "dist/ui"`、`sourcemap: false`、`modulePreload: { polyfill: false }`（WebView2 原生支持 modulepreload，关闭旧回退逻辑以免它用 `fetch` 触碰 `connect-src 'none'`）。
+- `vite.config.ts`：`base: "./"`（显式相对路径最稳；宿主现也已支持重写常见根相对 `/assets/...`，`base: './'` 作为双保险推荐保留）、`build.outDir: "dist/ui"`、`sourcemap: false`、`modulePreload: { polyfill: false }`（WebView2 原生支持 modulepreload，关闭旧回退逻辑以免它用 `fetch` 触碰 `connect-src 'none'`）。
 - `index.html`：CSP meta 与冻结 CSP（无 `origins`）逐项一致；只有 `<script type="module" src="./src/main.tsx">`，无内联脚本/事件、无远程资源。构建后由 Vite 变为外链 `./assets/index-*.js` 与 `./assets/index-*.css`（实测无内联脚本）。
 - `src/host.ts`：按 [Host Bridge API](../reference/host-bridge.md) 手写的最小 TypeScript 类型（平台当前不提供 npm 类型包），`getHost()` 在普通浏览器中返回 `undefined`。
 - `src/state.ts`：纯函数——`normalizeNoteState` 防御式归一化 KV 数据、`isDirty` 判断未保存修改、`describeError` 把宿主错误码转成受控短文案。
@@ -372,7 +377,7 @@ python tools/check_static.py --zip dist/sample-react-sidebar.zip
 
 - 复制整个目录作为你的 React 插件起点；修改 `manifest.json` 的 `id` / `name` / `version` / `description` / `author` / `icon`，不要沿用 `official.*` ID 与官方署名。
 - 保留 `base: './'`、`outDir: 'dist/ui'`、`sourcemap: false`、`modulePreload.polyfill: false`；不要开启 `build.manifest`（会生成隐藏的 `.vite/manifest.json`）；不要把源码/依赖/配置文件打进 ZIP。
-- 保留「先探测宿主、再调用」与 KV 数据归一化；持久化用 `host.kv`，不要用 `localStorage` / `sessionStorage` / `IndexedDB`；侧栏切走会被卸载，状态要保存后再离开。
+- 保留「先探测宿主、再调用」与 KV 数据归一化；持久化一律用 `host.kv`，不要用 `localStorage` / `sessionStorage` / `IndexedDB`（侧栏 opaque origin 沙箱禁用这些接口，访问抛 `SecurityError`）。切聊天只隐藏侧栏不销毁；关标签/切插件且无其它存活 surface 或登出/切号时才释放页面与桥上下文（`SESSION_CHANGED`），重要状态要落 KV。
 - 需要平台只读数据、通知、热键、窗口/浮层时，按对应文档扩展 `manifest` 与 `src/host.ts` 类型；平台数据走 `host.platform.request` 并声明对应只读 scope；只声明实际用到的能力。
 - 升级 React / Vite / TypeScript 后先重跑 `npm run typecheck`、`npm run build`、`python tools/check_static.py --zip ...`，再在客户端验收；完整说明见 [React/Vite 开发指南](react-vite.md)。
 

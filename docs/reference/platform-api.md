@@ -1,6 +1,6 @@
 # 平台只读 API（`host.platform.request`）
 
-> 适用版本：插件 API 1.0（`apiVersion: "1.0"`）· 平台 OpenAPI 1.40.0 · 最后核对 2026-12-27。
+> 适用版本：插件 API 1.0（`apiVersion: "1.0"`）· 平台 OpenAPI 1.49.0 · 最后核对 2027-01-02。
 
 插件不直接访问平台 API，也不持有平台凭据，而是通过 `window.ybbubbleHost.platform.request(...)` 让宿主以**当前登录用户**的身份代发只读请求。本页列出允许调用的 9 条平台端点、参数与返回、权限与错误、限流和超时，以及隐私与 CSP 约束。宿主桥的通用约定（Promise、错误对象、能力检测）见 [Host Bridge API](host-bridge.md)；manifest 中的 `platformScopes` 与 `origins` 见 [manifest.json 参考](../guide/manifest.md) 与 [权限、安全与沙箱](../guide/permissions-and-security.md)。
 
@@ -19,7 +19,7 @@ const res = await window.ybbubbleHost.platform.request({
 - **插件不接触 token/cookie**：宿主使用当前用户的现有平台凭据代发请求，并附带插件标识供平台限流与调用归属识别；**不新增 plugin token**。插件拿不到、也不需要 `Authorization`。
 - **平台仍按当前用户真实权限鉴权**：宿主只做插件侧的声明/授权/限流门禁，代理不会提权。用户没有的权限，插件同样没有；角色报告聚合仍仅橙/黄马可读（需管理权限）。
 - **只读、固定范围**：只允许下表的 9 条端点（8 条 `GET` + 1 条只读补全语义的 `POST /characters/enrich`）。其它任何 `method + path`（含 `/api/v1` 前缀、绝对 URL、路径穿越/编码绕过、写操作、管理/认证/语音/名册/市场等接口）一律拒绝；不转发 `headers`、`If-None-Match` 或任何条件请求头。
-- **每次调用前**：宿主会检查插件已启用、宿主侧 60 次/分钟/插件限流、目标在允许清单内且参数合法、manifest `platformScopes` 已声明且安装时已授权、当前用户有可用凭据，然后才代发。任何一步失败都在触达上游前拒绝；上游 HTTP 响应（含 401/403/404/429/5xx）原样透传为 `{ status, data }`。
+- **每次调用前**：宿主会检查插件已启用、宿主侧 60 次/分钟/插件限流、目标在允许清单内且参数合法、manifest `platformScopes` 已声明且安装时已授权、当前用户会话代次有效且有可用凭据，然后才代发。任何一步失败都在触达上游前拒绝。请求走宿主**统一认证通道**：普通上游业务非 2xx（403/404/429/5xx 等）透传为 `{ status, data }`；普通过期 401 由宿主自动刷新重试；吊销/强更/强制下线控制信号由宿主接管，不透传为普通 401 body。
 
 ### 允许的 9 条端点
 
@@ -61,7 +61,7 @@ const res = await window.ybbubbleHost.platform.request({
 
 成功 resolve 为 `{ status, data }`：
 
-- `status`：上游 HTTP 状态码（数字）。**所有上游状态都原样透传**——401、403、404、429、5xx 也是成功 resolve，而不是 reject。
+- `status`：上游 HTTP 状态码（数字）。上游普通业务非 2xx（403、404、429、5xx 等）原样透传为成功 resolve，而不是 reject。例外：**普通过期 401** 由宿主自动刷新令牌并重试（插件通常无感）；未登录/凭证失效直接 reject `TOKEN_EXPIRED`（`details.reason: "NOT_AUTHENTICATED"`）；账号被吊销（`AUTH_TOKEN_REVOKED`）、强制下线或客户端需强制升级等控制信号由宿主接管（触发客户端自身的控制回调），桥 reject 结构化错误 **`code: "UPSTREAM_ERROR"`**、`details.reason` 为对应控制信号标识（如 `"AUTH_TOKEN_REVOKED"`），message 说明「平台安全控制信号已终止本次请求」，而不是普通 401 body。
 - `data`：上游响应体解析结果。JSON 会被解析为对象/数组；空响应体为 `null`；非 JSON 文本为字符串。不要假设 2xx 时 `data` 一定符合预期结构，仍要做字段校验。
 
 宿主本地拒绝才 reject `{ code, message, details?, retryAfter? }`（形状见 [Host Bridge API](host-bridge.md)）。两类情况分开处理：
@@ -101,7 +101,7 @@ try {
 |---|---|---|
 | 200 | — | 成功；按端点校验 `data`；ESI 端点注意 `stale` |
 | 400 | `VALIDATION_ERROR` | 参数/业务校验失败（如 `ids` 非法、`enrich` 请求结构非法）；通常是调用方 bug，修正请求，不要盲目重试 |
-| 401 | `AUTH_REQUIRED`、`AUTH_TOKEN_REVOKED` | 当前用户未认证或凭据被吊销。宿主已自动尝试刷新一次并重试；仍 401 时引导用户重新登录，暂停自动刷新 |
+| 401 | `AUTH_REQUIRED` 等普通未认证错误 | 普通过期 401 宿主已自动刷新并重试；若仍拿到普通 401（非控制信号透传）再引导重新登录。注意：`AUTH_TOKEN_REVOKED` / 强更 / 强制下线等**控制信号**由宿主接管，不透传为这里的普通 `{status:401}` body（见下文说明） |
 | 403 | `AUTH_FORBIDDEN` | 当前用户角色/scope 不足（如非橙/黄马读角色报告聚合、缺少 `esi:read`） |
 | 403 | `GREEN_IDENTITY_NOT_APPLICABLE` | 当前用户是绿马（无 EVE 角色身份），该端点不适用；不要重试或绕过，提示用户换用已绑定 EVE 角色的账号 |
 | 404 | `NOT_FOUND` | 资源不存在（如 ESI 角色/军团/联盟 ID 未收录）；不要盲目重试，保留重试按钮供用户修改 ID |
@@ -125,7 +125,8 @@ try {
 | `SCOPE_NOT_GRANTED` | `SCOPE_NOT_DECLARED`：manifest `platformScopes` 未声明该 scope；`SCOPE_NOT_GRANTED`：安装时未授权 | 含 `details.scope`（`platform.me.read` / `platform.characters.read` / `platform.esi.read`）；提示重新安装并授权，不要绕过；其它 scope 的功能照常 |
 | `RATE_LIMITED` | 超过宿主 **60 次/分钟/插件** | 顶层 `retryAfter` 与 `details.retryAfter`（1–60 秒）；`details.limitPerMinute`；用 `retryAfter` 倒计时并延后自动刷新，本次请求未触达上游 |
 | `TOKEN_EXPIRED` | 当前用户未登录/登录失效，宿主取不到可用凭据 | `details.reason: "NOT_AUTHENTICATED"`；显示“需要登录”，暂停自动刷新，等待用户重新登录 |
-| `UPSTREAM_ERROR` | 代发过程中的传输/凭据/配置异常 | 见下；按 `details.reason` 分类，不要当作业务空数据 |
+| `SESSION_CHANGED` | 调用期间会话代次变更（登出/切号/会话被替换或强制下线） | `details.reason: "SESSION_CHANGED"`；当前页面属于旧会话：停止定时器与自动刷新，提示重新打开面板，不要重试 |
+| `UPSTREAM_ERROR` | 代发过程中的传输/凭据换取/配置异常，或平台安全控制信号终止请求 | 见下；按 `details.reason` 分类，不要当作业务空数据 |
 | `INVALID_ARGUMENT` | 请求对象形状、query、body 校验失败（含额外字段、query 未知 key/值越界、body 结构/大小超限） | 修正调用；不会触达上游。`message` 会说明具体字段/原因 |
 | `INTERNAL_ERROR` | 宿主内部异常（罕见） | 可稍后重试；持续出现时提示用户反馈 |
 | `NOT_IMPLEMENTED` | 当前客户端版本未实现平台代理 | 降级并提示升级客户端 |
@@ -138,11 +139,12 @@ try {
 | `NETWORK` | 网络连接/TLS/协议失败 | 网络恢复后重试 |
 | `RESPONSE_TOO_LARGE` | 上游响应体超过上限（默认 8 MiB） | `details.limitBytes`；缩小查询范围（如降低 `limit`） |
 | `TRANSPORT_UNAVAILABLE` | 上游传输层不可用 | 稍后重试 |
-| `TOKEN_UNAVAILABLE` | 无法获取当前用户的平台访问令牌 | 稍后重试；若持续可提示重新登录 |
-| `TOKEN_NETWORK` | 换取/刷新平台令牌时网络失败 | 稍后重试 |
+| `TOKEN_UNAVAILABLE` | 平台换票服务临时故障（如换票接口临时 5xx / 不可用），无法换取当前用户的平台访问令牌 | **临时性换票失败**：插件应指数退避稍后重试，**不要直接判定用户已退出登录**（只有 `TOKEN_EXPIRED` / `NOT_AUTHENTICATED` 才是未登录语义） |
+| `TOKEN_NETWORK` | 换取/刷新平台令牌时网络失败 | 网络恢复后指数退避重试；不要直接判定退出登录 |
 | `TOKEN_INVALID` | 取到的令牌格式非法，宿主拒绝代发 | 提示重新登录；不要重试风暴 |
 | `PLATFORM_NOT_CONFIGURED` | 平台地址未配置 | 客户端环境问题；提示用户检查配置/反馈 |
 | `PLATFORM_PROXY_UNAVAILABLE` | 平台代理尚未初始化（平台客户端不可用） | 稍后重试；持续则提示重启客户端 |
+| 平台安全控制信号标识（如 `"AUTH_TOKEN_REVOKED"`） | 账号/令牌被吊销、强制下线、客户端强制升级等控制信号终止了本次请求（message 形如「平台安全控制信号已终止本次请求（…）」） | 宿主已同步接管控制流程（下线/升级提示等）；桥收到该结构化错误后停止自动刷新、不要重试或按普通 401 body 解析 |
 
 ## 限流、超时与上限
 
@@ -160,7 +162,7 @@ try {
 
 ## 端点详解
 
-以下返回字段以 OpenAPI 1.40.0 为准；这里列出插件最常用的字段，完整 schema（及未来新增的可选字段）以平台契约为准。**对未知字段请忽略，对必需字段请先校验再渲染。**
+以下返回字段以 OpenAPI 1.49.0 为准；这里列出插件最常用的字段，完整 schema（及未来新增的可选字段）以平台契约为准。**对未知字段请忽略，对必需字段请先校验再渲染。**
 
 ### `GET /me` — 当前身份摘要
 
@@ -194,7 +196,7 @@ try {
 }
 ```
 
-- **常见错误**：401 `AUTH_REQUIRED` / `AUTH_TOKEN_REVOKED`；429 `RATE_LIMITED`；5xx。宿主未登录时更常见的是直接 reject `TOKEN_EXPIRED`（`NOT_AUTHENTICATED`）。
+- **常见错误**：未登录时宿主直接 reject `TOKEN_EXPIRED`（`NOT_AUTHENTICATED`）；普通过期 401 由宿主自动刷新重试；`AUTH_TOKEN_REVOKED` 吊销信号由宿主控制流接管并返回结构化错误（不透传为普通 401 body）；其余如 429 `RATE_LIMITED`、5xx 仍按 `{status, data}` 返回。
 - **用途**：账号卡片、展示名（`character_name || voice_name`）、角色/马甲徽标；不要用它判断“插件能调用哪些接口”。
 
 ### `GET /me/permissions` — 权限快照
@@ -210,7 +212,7 @@ try {
 | `roles` | string[] | 平台角色（含义同 `/me`） |
 | `scopes` | string[] | 当前凭据 scope |
 | `tier` | object | `{ global, channel?, channel_id? }` |
-| `channel_tiers` | array | `[{ channel_id, tier }]`：当前角色被授权/可见的频道及其马甲 |
+| `channel_tiers` | array | `[{ channel_id, tier }]` 结构；**当前平台版本恒返回 `[]`**（频道 ACL 快照尚未接入，以 OpenAPI 描述与实际返回为准）。不要用它判断频道内马甲 |
 | `fetched_at` | string（date-time） | 快照生成时间 |
 | `etag` | string | 快照版本标识（与响应头 `ETag` 同值）；可用于页面内比较，但无法用它发条件请求 |
 
@@ -594,11 +596,20 @@ async function loadAccountDashboard() {
 - **绿马与角色相关端点不适用**：`/characters/*` 与 `/esi/*` 对绿马返回 403 `GREEN_IDENTITY_NOT_APPLICABLE`；`/me` 可正常返回（`character_name` 为 `null`），但不要用绿马账号调用角色/ESI 功能。
 - **角色报告聚合需管理权限**：`/characters/reports` 是角色报告聚合视图，仅橙/黄马可读；普通成员无法读取（403），这不是插件 bug，也不能通过声明 scope 绕过。
 - **超时/大小/限流为宿主默认值**：宿主侧默认 5 秒超时、8 MiB 响应上限、60 次/分钟/插件限流；客户端配置或平台策略可能调整，以上限与当前客户端实际行为为准。页面侧 25 秒/30 秒兜底是官方样例的实践建议，不是平台承诺。
-- **平台接口会演进**：本页以 OpenAPI 1.40.0 与 2026-12-27 的当前正式客户端/平台的公开行为为准；新增字段向后兼容时请忽略未知字段；如发现实际行为与文档不一致，以当前正式客户端/平台为准并欢迎反馈（不要公开粘贴 token、Cookie 或未脱敏的个人数据）。
+- **平台接口会演进**：本页以 OpenAPI 1.49.0 与 2027-01-02 的当前正式客户端/平台的公开行为为准；新增字段向后兼容时请忽略未知字段；如发现实际行为与文档不一致，以当前正式客户端/平台为准并欢迎反馈（不要公开粘贴 token、Cookie 或未脱敏的个人数据）。
+
+## 平台其它公开 HTTP 契约（不属于插件桥允许清单）
+
+平台 OpenAPI **1.49.0** 还声明了客户端市场与签名信任相关的 HTTP 接口（需登录 Bearer 的目录/详情/公钥查询，以及公开诊断的 `/api/v1/plugins/health`）：
+
+- 目录/详情返回平台签名公钥 `signing_key` 与 keyring 数组 `signing_keys`，客户端按版本 `platform_key_id` 选公钥验签并支持轮换后回退 `GET /api/v1/plugins/signing-keys/{key_id}` 查询；
+- `GET /api/v1/plugins/signing-key` 返回当前活跃公钥；`GET /api/v1/plugins/health` 返回 `enabled`、`signing_key_ready`、`using_default_signing_key` 等状态布尔字段（不含密钥材料）。
+
+**边界提醒**：上述端点是客户端与平台之间的市场/运维 HTTP 契约，**不在** `host.platform.request` 的 9 条只读允许路径内——插件页面通过桥调用 `/plugins/...` 会被拒绝为 `PERMISSION_DENIED`（`PLATFORM_TARGET_NOT_ALLOWED`）。字段级说明与验签信任规则见[发布与上下架 · 平台签名公钥 keyring 与健康端点](../guide/publishing.md#signing-keyring)。
 
 ## 核对来源
 
-- 平台接口契约：YBBubble 平台 OpenAPI **1.40.0**（`GET /me`、`GET /me/permissions`、`GET /characters/reports`、`GET /characters/reports/me`、`POST /characters/enrich`、`GET /esi/characters/{character_id}`、`GET /esi/corporations/{corporation_id}`、`GET /esi/alliances/{alliance_id}`、`GET /esi/universe/names` 的路径、参数、响应 schema、错误响应与权限说明）。
+- 平台接口契约：YBBubble 平台 OpenAPI **1.49.0**（上述 9 条只读端点 `/me`、`/me/permissions`、`/characters/reports`、`/characters/reports/me`、`/characters/enrich`、`/esi/characters/{character_id}`、`/esi/corporations/{corporation_id}`、`/esi/alliances/{alliance_id}`、`/esi/universe/names` 的路径、参数、响应 schema、错误响应与权限说明，以及市场 keyring / 健康端点契约）。
 - 宿主对平台只读代理的公开契约：允许清单与请求校验、错误模型与 `details.reason`、限流（60 次/分钟/插件）、超时（默认 5 秒）与响应上限（8 MiB）、enrich 请求体上限（16 KiB）及响应透传方式；以当前正式客户端实际行为为准。
 - 官方样例：`sample-sidebar-api`、`sample-data-panel` 的 README 与 `ui/core.js`（实际调用时机、预算、429 退避、错误映射与形状防御）；详见 [官方样例导览](../guide/samples.md)。
 - 如实际表现与文档不一致，以当前正式客户端/平台为准并欢迎反馈。

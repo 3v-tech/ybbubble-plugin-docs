@@ -2,12 +2,12 @@
 
 > 按「症状 → 定位 → 修复」组织的排障手册：覆盖本地安装、包与 manifest 自检、运行空白/CSP、宿主桥未注入、权限与平台调用、通知/热键、官方市场发布、市场可见性与数据丢失。
 >
-> **适用版本**：插件 API 1.0 · 2026-12-27 核对（平台 OpenAPI 1.40.0）
+> **适用版本**：插件 API 1.0 · 2027-01-02 核对（平台 OpenAPI 1.49.0）
 
 !!! info "先分清「谁在报错」"
     - **本地安装**：客户端界面按普通用户文案显示（如「无法安装插件／插件包校验失败，请确认文件完整后重试」），**不直接展示**包/manifest 的细分分类。要定位具体原因，请用 [构建、校验与测试](testing.md) 的 `tools/check_plugin.py` 自检；脚本输出的 `PACKAGE_*` / `MANIFEST_*` 只是自检分类标签，方便对照 [插件包结构](package-format.md) 与 [manifest.json 参考](manifest.md) 修复，不是客户端界面文案或平台错误码。
     - **官方市场上架**：包或 manifest 不符合规范、版本重复等问题由 YBBubble 官方团队在上传/评估时反馈；没有作者可自助查看的上传结果或审核状态，以与官方团队的沟通为准。详见[官方市场上架被拒常见原因](publishing.md#upload-rejected)。
-    - **运行时**：`window.ybbubbleHost.*` 的 Promise reject 是 `{code, message, details?, retryAfter?}`；平台上游的 401/403/429/5xx **不是 reject**，而是 resolve `{status, data}`。
+    - **运行时**：`window.ybbubbleHost.*` 的 Promise reject 是 `{code, message, details?, retryAfter?}`；平台上游普通业务非 2xx（403/404/429/5xx 等）通常 **不是 reject**，而是 resolve `{status, data}`；例外：未登录 `TOKEN_EXPIRED`、普通过期 401 宿主自动刷新重试，吊销/强更/强制下线控制信号由宿主接管并返回结构化错误（不透传普通 401 body）。
     - 本页未列出的错误或与客户端提示不一致时，**以当前客户端/平台实际返回为准**，并按下文「如何报告问题」附上诊断信息。
 
 ## 30 秒定位
@@ -53,7 +53,8 @@ python tools/check_plugin.py dist/my-plugin.zip
 | 提示读取文件失败 / 无法读取所选文件 | 所选 ZIP 不存在、被占用、无权限或传输截断 | 重新选择可读的 ZIP；确认文件未被其他程序占用；重新构建后重试 |
 | 提示该版本已安装 | 官方市场安装/更新的目标版本已是当前版本 | 官方市场无需重复安装；本地安装可覆盖重装同版本用于开发 |
 | 官方市场包安装/更新时提示包校验失败或已被拒绝 | 下载的包损坏、不完整或来源异常 | 从官方市场重新安装；不要使用被修改或转发的包；持续出现请联系官方团队 |
-| 提示插件功能未启用 | 客户端未开启插件功能 | 在客户端设置中启用插件功能后重试 |
+| 提示插件功能未启用 | 客户端插件总开关被关闭，或环境变量强制关闭 | 在客户端全局「设置 → 启用插件功能」开启（默认开启，重启保持）；若设了环境变量 `YBBUBBLE_PLUGINS_ENABLED=0/false/off/no` 会强制覆盖界面开关，需由运维调整环境变量 |
+| 提示客户端版本过低 / 要求客户端版本 ≥ X | 当前客户端版本低于插件 manifest 的 `minClientVersion`（安装/更新做 SemVer 强制比较） | 升级 YBBubble 客户端到 ≥ `minClientVersion` 后重试；本地开发可核对是否误设过高的 `minClientVersion` |
 | 提示插件安装记录异常 | 本地安装记录损坏或不可读 | 在已安装列表移除损坏记录（卸载）后重新安装；仍异常请联系官方团队 |
 | 提示市场暂不可用 / 登录失效 | 网络不可用、市场暂不可用，或登录态失效 | 检查网络、重新登录后重试；已安装插件不受影响 |
 | 通用操作失败提示 | 本地读写/存储异常、返回数据异常或临时故障 | 重试；持续出现请按「如何报告问题」附诊断信息 |
@@ -101,10 +102,10 @@ python tools/check_plugin.py dist/my-plugin.zip
     - `<iframe>` / `<object>` / `<embed>` / Web Worker / 表单提交 / `<base>` → 被 `frame-src` / `object-src` / `worker-src` / `form-action` / `base-uri` 的 `'none'` 拦截 → 不要用这些元素；保存/提交类交互用普通按钮 `click`，见[保存/提交类交互](#form-submit)。
 5. **JS 运行时异常**：脚本路径 404、`window.<Core>` 未定义、DOM id 拼错、在元素尚未存在时查询。开发阶段用浏览器静态预览 + 控制台或自建 mock 的未捕获异常统计定位；mock 能跑通不代表真实宿主行为完全一致。
 6. **侧栏里访问 `window.parent` / `window.top` / 宿主 DOM**：侧栏是跨源沙箱 iframe，会被浏览器拦截；只用 `window.ybbubbleHost`，不要写 `postMessage` 与宿主通信（桥脚本已透明代理）。
-7. **overlay 点击无反应**：`overlay` 默认 `click-through`（点击穿透），页面收不到鼠标/键盘，这是设计而非 bug。要么用全局热键/宿主提供的交互模式切换，要么先改 `interaction.default` 为 `interactive` 再验证；页面本身读不到当前交互模式，不要显示「当前可交互」之类的硬状态。
+7. **overlay 点击无反应 / 浮层打不开或点不到**：`overlay` 默认 `click-through`（鼠标穿透，点击会穿过浮层落到下层窗口），页面收不到鼠标/键盘，这是设计而非 bug。若 manifest `userSwitchable: true`，可到「插件 → 已安装 → 该插件 → **窗口与浮层**」控制区切换为「可交互」，或点该控制区的打开/显示/重置位置；也可用插件侧栏控制按钮（`surface.open({type:"overlay", id:...})`）与全局热键。若只声明 `overlay` 找不到入口，同样去详情「窗口与浮层」手动打开。页面本身读不到当前交互模式，不要显示「当前可交互」之类的硬状态。
 8. **透明 overlay 仍是黑/白底或不透明**：确认 `surfaces.overlay[].transparent` 为 `true` 且客户端版本支持该字段；页面 `html, body` 是否设为 `background: transparent`，根容器是否仍铺了不透明背景/整屏渐变；透明卡片需自己绘制圆角与背景。旧客户端会忽略该字段并保持不透明窗口。透明不改变 `click-through` / `interactive` 的点击与焦点规则，见[置顶浮层](surfaces-and-ui.md#overlay)。
 9. **样式/字体问题**：见[主题、样式与字体](#theme)。
-10. **`localStorage` 相关异常**：不要把业务状态存浏览器存储（详见[数据问题](#data)）；偏好改用 `host.kv`。
+10. **`localStorage` / `SecurityError` 异常**：侧栏 iframe 为 `sandbox="allow-scripts"` 的 **opaque origin**，访问 `localStorage`/`sessionStorage`/IndexedDB 会被浏览器拒绝并抛 `SecurityError`。去掉一切浏览器存储调用，持久化改用 `host.kv`（详见[数据问题](#data)）。若资源用了 `/assets/...` 仍加载失败，先确认文件在 `ui/assets/` 下且未违反路径规则（宿主已支持常见根相对路径重写，但推荐统一写 `./assets/...` 相对路径或构建工具 `base: './'`）。
 
 ## `window.ybbubbleHost` 未注入 {: #host-missing }
 
@@ -115,7 +116,7 @@ python tools/check_plugin.py dist/my-plugin.zip
 | `app.js` 在 `core.js` 之前执行 | 依赖初始化顺序错 | 调整 `<script defer>` 顺序或等 `DOMContentLoaded`；先确认 `window.<Core>`、再访问 `window.ybbubbleHost` |
 | 在侧栏 iframe 里试图用 `parent.window.ybbubbleHost` 或自己 `postMessage` | 跨源不可访问；侧栏里宿主桥已注入到**当前页面**，直接用 `window.ybbubbleHost` | 不要访问父页面；不要绕桥 |
 | 页面里硬编码了假 `window.ybbubbleHost` 或 mock 宿主 | mock 只用于测试，真实客户端不能用假宿主冒充能力/平台数据 | 测试替身不要放进 `ui/` 或 ZIP；真实环境只用宿主注入的桥 |
-| 停用/卸载/更新后旧页面继续调用 | 页面实例已失效，宿主拒绝 | 以宿主返回的 `PERMISSION_DENIED` / `NOT_FOUND`（如 `PLUGIN_DISABLED`、`SURFACE_NOT_FOUND`、`PLUGIN_VERSION_CHANGED`）为准，提示用户重新打开 |
+| 停用/卸载/更新后旧页面继续调用 | 页面实例已失效，宿主拒绝 | 以宿主返回的 `PERMISSION_DENIED` / `NOT_FOUND`（如 `PLUGIN_DISABLED`、`SURFACE_NOT_FOUND`、`PLUGIN_VERSION_CHANGED`）或登出/切号后的 `SESSION_CHANGED` 为准，停止操作并提示用户重新打开 |
 
 确认方式：在页面启动时检查 `typeof window.ybbubbleHost === "object"`；没有就展示「未检测到插件宿主，请在 YBBubble 客户端中打开」并停止发起宿主调用——不要伪造成功或展示假数据。
 
@@ -129,8 +130,9 @@ python tools/check_plugin.py dist/my-plugin.zip
 | `SCOPE_NOT_GRANTED` | `SCOPE_NOT_DECLARED`：manifest 未声明该 scope；`SCOPE_NOT_GRANTED`：已声明但安装时未授权（附 `details.scope`） | 调用了未声明的平台范围，或旧安装记录未授予 | 声明对应 scope 后重新安装/更新；提示用户重新安装并授权；scope 不可单独撤回，停用/卸载即停止调用 |
 | `PERMISSION_DENIED` | `PLATFORM_TARGET_NOT_ALLOWED`：`method + path` 不在 9 条只读端点内；`PLUGIN_DISABLED` / `PLUGINS_DISABLED`：插件或功能未启用；`UNKNOWN_SURFACE` / `SURFACE_NOT_DECLARED` 等：驻留区问题 | 端点写错（如带 `/api/v1` 前缀、用 POST 调 GET 端点、路径含编码/`..`）；插件被停用；调用了未声明的驻留区 | 只用 [平台只读 API](../reference/platform-api.md) 列出的 `method + path`，路径相对 `/api/v1`、不带查询串；检查插件启用状态与 `surfaces` 声明 |
 | `TOKEN_EXPIRED` | `NOT_AUTHENTICATED`：当前用户未登录或登录已失效 | 未登录/登录过期 | 提示用户重新登录后再试；不要当 scope 问题，也不要弹「重新安装」 |
+| `SESSION_CHANGED` | 会话代次已变更（登出/切号/被替换/撤销/强制下线后，旧页面仍在调桥） | 会话已结束或切换 | **停止操作与定时器/自动刷新**，提示「会话已变更，请重新打开面板」；不要重试或复用旧状态 |
 | `RATE_LIMITED` | 宿主限流：**60 次/分钟/插件**；`retryAfter` 秒（1–60）与 `details.limitPerMinute` | 自动刷新过快、循环调用、事件回调里无节流调用 | 按 `retryAfter` 退避；降低刷新频率（样例非零最小 15 秒）；合并/缓存请求；不要立即重试 |
-| `UPSTREAM_ERROR` | `TIMEOUT`（默认 5 秒）、`NETWORK`、`RESPONSE_TOO_LARGE`（默认 8 MiB）、`TRANSPORT_UNAVAILABLE`、`TOKEN_UNAVAILABLE` / `TOKEN_NETWORK` / `TOKEN_INVALID`、`PLATFORM_NOT_CONFIGURED` 等 | 平台网络/超时/响应过大/凭据换取失败等 | 显示可重试错误并退避；减少单次响应体；`TOKEN_*` 类不要循环重试，提示稍后重试或重新登录；持续失败联系官方 |
+| `UPSTREAM_ERROR` | `TIMEOUT`（默认 5 秒）、`NETWORK`、`RESPONSE_TOO_LARGE`（默认 8 MiB）、`TRANSPORT_UNAVAILABLE`、`TOKEN_UNAVAILABLE` / `TOKEN_NETWORK` / `TOKEN_INVALID`、`PLATFORM_NOT_CONFIGURED` 等 | 平台网络/超时/响应过大/换票服务临时故障或凭据异常等 | 显示可重试错误并退避；减少单次响应体；`TOKEN_UNAVAILABLE` / `TOKEN_NETWORK` 属临时换票失败，**指数退避稍后重试，不要直接判定用户退出登录**（`TOKEN_INVALID` 不要循环重试）；持续失败联系官方 |
 | `INVALID_ARGUMENT` | 参数结构/取值错误；平台代理的 query/body 校验失败（如未知 query key、`limit` 越界、`character_ids` 超 100、带 `headers`、`/characters/enrich` body 非 `{character_ids:[…]}`） | 调用参数不符合允许范围约束 | 对照[平台只读 API](../reference/platform-api.md) 与 [Host Bridge API](../reference/host-bridge.md) 修正参数；`headers` 不能传 |
 | `NOT_IMPLEMENTED` | 方法已定义但当前宿主/版本未实现 | 客户端版本与文档不匹配或功能未启用 | 以当前客户端实际支持为准；升级客户端或联系官方确认 |
 
@@ -143,7 +145,7 @@ python tools/check_plugin.py dist/my-plugin.zip
 
 | 上游 `status` | 含义 | 插件应做 |
 |---|---|---|
-| `401` | 平台登录态无效/过期（宿主预检通过后仍可能发生） | 提示重新登录；停止自动重试循环；不要当网络错误反复刷 |
+| `401` | 普通过期 401 已由宿主自动刷新重试；若仍收到普通 401 响应则按登录态问题处理（吊销/强更/强下控制信号不透传为普通 401 body） | 提示重新登录；停止自动重试循环；不要当网络错误反复刷 |
 | `403` | 当前用户没有该数据权限（例如 `GET /characters/reports` 需管理权限、仅橙/黄马可读；无 EVE 角色的账号也可能 403） | 如实展示「无权限」；不要重试/绕过/伪造空数据 |
 | `404` | 资源不存在（如角色/军团不存在） | 展示空态/未找到，区分于权限不足 |
 | `429` | 平台限流 | 退避重试（指数退避/尊重平台提示，如有）；不要立即重试；不要与宿主 `RATE_LIMITED` 混淆 |
@@ -156,7 +158,7 @@ python tools/check_plugin.py dist/my-plugin.zip
 |---|---|---|
 | 表现 | 抛 `{code, message, details?, retryAfter?}` | 正常返回 `{status: 401/403/429/5xx, data}` |
 | 限流 | `RATE_LIMITED` + `retryAfter`（60 次/分钟/插件，不触达上游） | `429`（平台限流，已触达上游） |
-| 未登录 | `TOKEN_EXPIRED`（宿主取不到登录态） | `401` |
+| 未登录 / 会话结束 | `TOKEN_EXPIRED`（未登录/凭证失效）；旧会话代次页面为 `SESSION_CHANGED` | 普通过期 401 由宿主自动刷新；非控制信号的残留普通 401 才透传（吊销/强下由宿主接管） |
 | 权限 | `SCOPE_NOT_GRANTED`（插件声明/授权问题） | `403`（用户真实权限不足） |
 | 超时 | `UPSTREAM_ERROR` + `TIMEOUT`（默认 5 秒） | —（超时在宿主侧变成 reject；样例另设约 25 秒 UI 兜底计时防止永久等待，非宿主约定） |
 | 响应过大 | `UPSTREAM_ERROR` + `RESPONSE_TOO_LARGE`（默认 8 MiB） | — |
@@ -169,7 +171,7 @@ python tools/check_plugin.py dist/my-plugin.zip
 | `PATH_OUT_OF_SCOPE` | `ABSOLUTE_PATH`、`PARENT_TRAVERSAL`、`SYMLINK`、`RESERVED_NAME` 等 | `host.fs.*` 只用相对 POSIX 路径（如 `notes/demo.txt`），不能用 `/` 开头、盘符、`..`、反斜杠、控制字符、Windows 保留名；符号链接被拒 |
 | `FILE_TOO_LARGE` | `READ_TOO_LARGE` / `WRITE_TOO_LARGE`（`host.fs` 单次 > 64 MiB）；文件选择单文件 > 16 MiB | 缩小文件/分片；文件选择默认最多 4 个、单文件 16 MiB |
 | `TOO_MANY_FILES` | 文件选择数量超过上限（默认最多 4 个；不允许多选时为 1） | 减少选择数量或关闭多选；分次选择 |
-| `HOTKEY_CONFLICT` | `plugin` / `system` / `reserved`（附 `chord`、`ownerPluginId` 等） | 见[热键问题](#hotkey)；提供替代操作，不要阻塞主功能 |
+| `HOTKEY_CONFLICT` | `details.source` 为 `plugin` / `system` / `reserved`（附 `chord` 等）；与语音 PTT 冲突时 `details.reason: "PTT_CONFLICT"` | 见[热键问题](#hotkey)；`PTT_CONFLICT` 需换组合键（避开语音发言键）或到设置调整 PTT；提供替代按钮操作，不要阻塞主功能 |
 | `STORAGE_ERROR` | `CORRUPT_KV`、IO 等 | KV 损坏时 `clear()` 后恢复；提示用户；不要静默丢数据；写入失败要展示错误 |
 | `NOT_FOUND` | `FILE_UNAVAILABLE`、`SURFACE_NOT_FOUND`、`PLUGIN_NOT_INSTALLED` 等 | 目标不存在/已失效；刷新状态或提示用户重新打开 |
 | `INTERNAL_ERROR` | `NOTIFICATION_BACKEND_FAILED`、`OPEN_EXTERNAL_FAILED`、`AUDIO_*`、`FILE_*`、`HOTKEY_BACKEND_*` 等 | 展示可读失败提示；不要假装成功；检查参数/格式/设备后重试 |
@@ -201,7 +203,8 @@ python tools/check_plugin.py dist/my-plugin.zip
 
 | 现象 | 可能原因 | 处理 |
 |---|---|---|
-| 按热键完全没反应，UI 也没有错误 | 未调用 `register`；页面已卸载/驻留区已关闭（侧栏关闭可能卸载 iframe，页面脚本不再运行）；用户禁用/改绑；插件被停用；该 hotkey 未注册成功 | 在注册结果与 `hotkey.list()` 中查状态；确保承载热键的页面/驻留区存活（例如放在侧栏或常驻窗口）；给用户可见的按钮作为替代操作；用户禁用时不要报错或反复重试 |
+| 按热键完全没反应，UI 也没有错误 | 未调用 `register`；已无任何存活 surface（宿主在无存活 Bridge label 时已释放热键，例如关闭了侧栏标签且无 window/overlay 存活）；用户禁用/改绑；插件被停用或总开关关闭；该 hotkey 未注册成功 | 在注册结果与 `hotkey.list()` 中查状态；确保至少一个承载热键的 surface 存活（注意：切到聊天/折叠右栏只是隐藏侧栏，热键仍应有效；关标签/切插件且无其它 surface 才会释放）；给用户可见的按钮作为替代操作；用户禁用时不要反复重试 |
+| `HOTKEY_CONFLICT`，`details.reason="PTT_CONFLICT"` | 组合键与当前客户端语音发言快捷键（PTT）相同 | 换一个非 PTT 的默认键，或提示用户调整插件热键绑定；不要循环注册重试 |
 | `HOTKEY_CONFLICT`，`details.source="plugin"` | 组合已被其他插件（`ownerPluginId`/`ownerHotkeyId`）或同插件其他 hotkey 占用 | 换一个默认键，或提示用户到全局设置改绑/禁用占用项后重试；样例中冲突时降级为按钮切换 |
 | `HOTKEY_CONFLICT`，`details.source="system"` | 组合被系统或其他应用占用（注册失败） | 换不常用的默认键；提示用户改绑或关闭占用程序后重试 |
 | `HOTKEY_CONFLICT`，`details.source="reserved"` | 属于系统/宿主保留组合（如 `Alt+F4`、`Alt+Tab`、`Ctrl+Esc`、常见 `Win+*`、`Ctrl+C/V/X/Z/...` 等） | 换默认键；保留键不要尝试抢占 |
@@ -214,7 +217,7 @@ python tools/check_plugin.py dist/my-plugin.zip
 
 - 热键 `id` 在插件内唯一；默认键建议选不常用的组合（样例：`Ctrl+Shift+F10`、`Ctrl+Shift+F9`、`Ctrl+Alt+Shift+H`）。
 - 用户在全局设置的改绑/禁用/恢复默认由宿主处理；插件**不能**自行改绑或禁用热键。
-- 隐藏窗口/关闭驻留区不一定会销毁页面：`window`/`overlay` 隐藏时注册与事件仍可能生效；`sidebar` 关闭可能卸载 iframe。设计时想清楚由哪个驻留区承载热键与事件处理。
+- 隐藏与销毁的区别：`window`/`overlay` 被 `close` 隐藏时页面仍存活；侧栏切聊天/折叠右栏只隐藏不销毁，热键仍有效；但**关闭最后一个 surface（侧栏标签关闭且无其它 surface）时宿主会释放该插件全部热键与音频**（即使隐藏窗口的脚本还没停）。登出/切号/强制下线同样全部释放。设计时想清楚由哪个常驻 surface 承载热键，并在重新打开页面时按需重新 `register`。
 
 ## 官方市场上架被拒 {: #upload-rejected }
 
@@ -251,7 +254,7 @@ python tools/check_plugin.py dist/my-plugin.zip
 
 **现象**：点击「保存设置」后界面没有反应，状态一直显示「未保存」，重新打开后偏好丢失；`host.kv` 里没有写入，页面可能没有任何错误提示。按 Enter 提交或调用 `form.submit()` 同样无效。
 
-**原因**：所有驻留区的插件页面（`sidebar` / `window` / `overlay`）响应都带**冻结 CSP**，其中 `form-action 'none'` 禁止表单提交；侧栏页面还运行在 `sandbox="allow-scripts allow-same-origin"` 的 iframe 中，**没有 `allow-forms`**。因此：
+**原因**：所有驻留区的插件页面（`sidebar` / `window` / `overlay`）响应都带**冻结 CSP**，其中 `form-action 'none'` 禁止表单提交；侧栏页面还运行在 `sandbox="allow-scripts"` 的 iframe 中，**没有 `allow-forms`**。因此：
 
 - `<button type="submit">` / `<input type="submit">` 触发的 `<form>` 提交被浏览器拦截；
 - `form.addEventListener("submit", ...)` 收不到可用的提交事件，`form.submit()` / `form.requestSubmit()` 也不能作为保存路径；
@@ -303,15 +306,15 @@ document.getElementById("btn-save-prefs").addEventListener("click", async functi
 | 现象 | 可能原因 | 处理 |
 |---|---|---|
 | 换账号 / 重新登录后偏好像「丢了」 | `host.kv` 按「插件 ID + 当前账号」隔离；guest 与登录账号是两个命名空间，切换账号读到的是对应账号的数据 | 这是设计行为；需要跨账号共享的数据不要放 KV；可在 UI 说明；不要把 guest 数据当登录账号数据 |
-| 重启客户端后偏好没了 | 偏好只存在页面内存；或用了 `localStorage`/`sessionStorage` 被清理；或 KV 写入失败未处理 | 用 `host.kv.set` 并等待成功；读不到时回退默认值；检查宿主返回的错误；浏览器存储只做临时缓存 |
-| 点「保存设置」一直显示未保存 / 偏好没写入 | 用 `<form>` 提交、`type="submit"` 或 `submit` 监听保存，被 CSP `form-action 'none'`（侧栏 iframe 还无 `allow-forms`）拦截 | 改用 `<button type="button">` + `click`，输入值由 JS 读取；见[保存/提交类交互](#form-submit) |
-| 卸载重装后收藏/文件没了 | 卸载时勾选了「同时清除插件数据（清除后无法恢复）」；或之前写入的是浏览器存储 | 默认卸载保留数据；勾选清除会同时删 `host.kv` 与 `host.fs`；浏览器存储本来就不受管理且不保证保留 |
-| 点击「卸载」后数据还在 | 默认保留数据——这是预期；当前客户端没有单独「清数据」按钮 | 需要清空时，卸载时勾选同时清除；或插件 UI 调 `host.kv.clear()` / `host.fs.delete(...)`；或卸载后重装并勾选清除 |
+| 重启客户端后偏好没了 | 偏好只存在页面内存未落 KV；或 KV 写入失败未处理 | 用 `host.kv.set` 并等待成功；启动时 `kv.get` 读回、读不到回退默认值；检查宿主返回的错误（不要用侧栏禁用的浏览器存储） |
+| 点「保存设置」一直显示未保存 / 偏好没写入 | 用 `<form>` 提交、`type="submit"` 或 `submit` 监听保存，被 CSP `form-action 'none'`（侧栏 iframe 还无 `allow-forms`）拦截；或脚本因调用 `localStorage` 抛 `SecurityError` 提前中断 | 改用 `<button type="button">` + `click` + `host.kv`，输入值由 JS 读取；见[保存/提交类交互](#form-submit) |
+| 卸载重装后收藏/文件没了 | 卸载时勾选了「同时清除插件数据（清除后无法恢复）」 | 默认卸载保留数据；勾选清除会同时删 `host.kv` 与 `host.fs` |
+| 点击「卸载」后数据还在 | 默认保留数据——这是预期 | 需要清空时，卸载时勾选同时清除；或插件 UI 调 `host.kv.clear()` / `host.fs.delete(...)`；或卸载后重装并勾选清除（若详情提供清除数据操作，宿主会先销毁该插件 surface 再清理） |
 | 多个窗口/侧栏不同步 | 只改了本地状态没写 KV；或没订阅 `kv.onChange`；注意「自己写入不会收到自己的 onChange」 | 写入 `host.kv` 并订阅 `onChange`；本页写入后自行更新本地状态，其他实例通过 `onChange` 对齐 |
 | 多开后互相覆盖偏好 | 多个实例同时写同一个 KV key，后写覆盖先写 | 明确单一来源或让写入基于最新读值；样例用「表单草稿 dirty 保护 + onChange 不覆盖未保存草稿」 |
 | 文件读取/写入失败 | 路径非法（绝对路径、`..`、反斜杠）、越界、超过 64 MiB、目标为目录、编码不对 | 只用相对 POSIX 路径；单次 ≤ 64 MiB；二进制用 `base64`；UTF-8 读二进制会 `INVALID_UTF8`；看 `details.reason` |
 | 保存的偏好偶尔丢失 | KV 损坏（`CORRUPT_KV`）或写入未处理错误 | `STORAGE_ERROR` 时提示用户；`host.kv.clear()` 可清除损坏文件后恢复；不要静默吞掉写入失败 |
-| 清空后仍有残留 | 只清了 KV 没清 `host.fs`，或反之；或数据存在 `localStorage` | 清除数据要同时清 `host.kv` 与 `host.fs`；不要用浏览器存储存业务数据 |
+| 清空后仍有残留 | 只清了 KV 没清 `host.fs`，或反之；或还有存活的旧浮层脚本在回写 | 清除数据要同时清 `host.kv` 与 `host.fs`；先关闭/销毁插件 surface 再清理（客户端清除数据流程会先销毁原生窗口/浮层再清数据） |
 | 平台数据看起来「没了」 | 平台数据来自实时只读接口，不落在插件本地；未登录/权限不足/角色为空都会导致空列表 | 区分 401/403/429/5xx 与空数据；平台数据不要指望本地缓存永久保留 |
 
 - 覆盖安装/更新保留 `host.kv`、`host.fs` 数据与启用状态；卸载默认保留；勾选「同时清除插件数据」才删除（且不可恢复）。

@@ -2,7 +2,7 @@
 
 > 插件作者的自测路线：ZIP/manifest 静态自检 → 纯逻辑单测（Node + mock host）→ 无头浏览器/静态预览 → 真实客户端安装验收 → 发布前检查清单。
 >
-> **适用版本**：插件 API 1.0（`apiVersion: "1.0"`）· **最后核对**：2026-12-27
+> **适用版本**：插件 API 1.0（`apiVersion: "1.0"`）· **最后核对**：2027-01-02
 
 本页所有示例只用 Python 标准库与 Node 内置模块，不需要安装第三方依赖。打包脚本见 [5 分钟写出第一个插件](getting-started.md)；ZIP 与 manifest 的规则分别见 [插件包结构](package-format.md) 与 [manifest.json 参考](manifest.md)。
 
@@ -197,7 +197,8 @@ python -m http.server 8765 --directory ui
 - [ ] 「插件页 → 已安装 → 安装本地插件」选择 ZIP →「下一步」：预览的名称、版本、发布者、简介正确；权限列表只包含实际声明的 `capabilities` / `platformScopes` / `origins`，没有多余项。
 - [ ] 确认步骤标题为「确认安装未认证插件」；确认步骤**不再显示未认证警告或任何警告/alert 框**（未认证风险由选择步骤的警告与勾选框承担）；勾选框为「我已知晓：该插件为未认证来源，安装或覆盖现有版本的风险由我自行承担。」；按钮为「取消」/「返回重新选择」/「我已知晓风险，继续安装」；未勾选时「我已知晓风险，继续安装」不可用；勾选后才能安装。
 - [ ] 确认步骤的「简介」只显示一行，超出用省略号；悬停可看到完整简介（`title`）；窄窗口（如 902×561）下确认步骤不纵向溢出，标题与底部按钮完整可见。
-- [ ] 安装成功后对话框关闭、列表出现该插件、来源徽标为「未认证」、默认启用。
+- [ ] 安装成功后对话框关闭、列表出现该插件、来源徽标为「未认证」、默认启用；本地未签名包确认页清晰列出声明的 `capabilities` / `platformScopes` 与风险说明，并要求勾选风险确认（未勾选不可继续）。
+- [ ] 若声明了 `minClientVersion`：用一个高于当前客户端版本的值预览/安装 → 客户端做 SemVer 比较并**拒绝安装**，提示所需版本与当前版本；改回兼容版本后正常安装。
 - [ ] 首次安装（无已安装同 `id`）时，选择步骤与确认步骤均不显示通用覆盖提示；覆盖安装同一 `id` 的更新包时，确认步骤才显示「已安装 vX；继续将覆盖为 vY，并保留现有数据。」；确认后覆盖成功，`kv`/数据保留、启用状态保留；重新打开界面加载的是新版本（`getContext().version` 或页面显示一致）。
 - [ ] 停用：界面关闭、热键/通知等释放；重新启用并重新打开后功能恢复。
 - [ ] 卸载（不勾选清除）：界面关闭、插件从列表移除；重新安装同 `id` 后数据恢复。
@@ -214,9 +215,12 @@ python -m http.server 8765 --directory ui
 ### B. 驻留区与界面
 
 - [ ] **rail 图标**：已启用且声明了 `sidebar` 时出现；声明了合法 `icon` 时显示自定义图标，否则是通用图标/首字符回退；启用/禁用后图标相应出现/消失。
-- [ ] **sidebar**：点击 rail 图标打开；`getContext()` 返回 `surface: "sidebar"`、`instanceId: "default"`、正确的 `pluginId` 与 `version`；页面高度撑满、内容超出时内部可滚动；320px 级窄宽度到宽窗口都能用、无横向溢出；切换聊天/设置后再回来页面可重新加载并恢复状态（状态应从 KV 恢复，而不是依赖内存）。
-- [ ] **window**（若声明）：从 rail 图标右键菜单「弹出独立窗口」，或由插件页面调用 `host.surface.open({type:"window", id:"..."})` 打开；默认尺寸约 560×720，可缩放但不小于 320×240；标题正确；`getContext().surface === "window"`、`instanceId` 合理（`multiOpen: true` 时为 `1`、`2`…）；关闭窗口后再打开恢复同一实例（页面状态仍在）；多开时各实例独立加载同一 `entry`、共享 KV、`kv.onChange` 能同步（写入方自身不收到回推）。
-- [ ] **overlay**（若声明）：由插件页面调用 `host.surface.open({type:"overlay", id:"..."})` 打开（当前主界面没有手动浮层管理面板）；位于最上层、不占任务栏/Alt-Tab、不抢键盘焦点；默认约 320×180，最小 120×64；按 `interaction.default` 验证：`click-through` 下鼠标点击不到页面（不要依赖点击），`interactive` 下按钮可点且点击后才获得焦点；`multiOpen: true` 时能多开；关闭按钮（若提供）只隐藏当前实例；页面不能读取交互模式，界面不要声称知道当前模式；浮层内核心信息在 320×180 与最小 120×64 下仍然可读。
+- [ ] **sidebar**：点击 rail 图标打开；`getContext()` 返回 `surface: "sidebar"`、`instanceId: "default"`、正确的 `pluginId`/`version` 与 `surfaceId`（等于当前 sidebar 声明 `id`）；多 sidebar 声明时各 `id` 唯一且按 `surfaceId` 渲染对应面板；页面高度撑满、内容超出时内部可滚动；320px 级窄宽度到宽窗口都能用、无横向溢出；切到聊天/设置或折叠右栏再回来**页面不重新加载、内存状态保留**（只隐藏不销毁）；显式「关闭标签页」后重新打开则重新加载并从 KV 恢复。
+- [ ] **侧栏沙箱与存储隔离**：确认 iframe 为 `sandbox="allow-scripts"`（无 `allow-same-origin`）；在侧栏尝试读取 `localStorage`/`sessionStorage` 应抛 `SecurityError`（业务代码不应调用）；持久化用 `host.kv`（跨账号命名空间隔离）；另一个插件 iframe 的 DOM 无法从当前侧栏访问。
+- [ ] **window**（若声明）：从 rail 图标右键菜单「弹出独立窗口」、插件页面调用 `host.surface.open({type:"window", id:"..."})` 或详情「窗口与浮层」控制区打开；默认尺寸约 560×720，可缩放但不小于 320×240；标题正确；`getContext().surface === "window"`、`surfaceId` 与 `instanceId` 合理；关闭窗口只是隐藏，再打开恢复同一实例（页面状态仍在）；详情控制区「销毁」会真销毁 WebView（重启不自动恢复）；`multiOpen: false` 重复打开复用已有实例；多开时共享 KV、`kv.onChange` 能同步（写入方自身不收到回推）。
+- [ ] **overlay 与「窗口与浮层」控制区**（若声明）：由插件页面 `host.surface.open({type:"overlay", id:"..."})`（参数键为 `type` 非 `kind`）或详情「窗口与浮层」控制区打开；位于最上层、不占任务栏/Alt-Tab、不抢键盘焦点；默认约 320×180，最小 120×64；按 `interaction.default` 验证：`click-through` 下鼠标点击穿过浮层，`interactive` 下按钮可点且点击后才获得焦点；声明 `userSwitchable: true` 时在详情「窗口与浮层」可切换「鼠标穿透 ↔ 可交互」（`false` 时锁定）；控制区置顶开关、重置位置、隐藏、销毁均生效；插件 `surface.close` 只隐藏不销毁；`multiOpen: true` 下 `focus`/`close` 传准 `instanceId` 不触发 `SURFACE_SELECTOR_AMBIGUOUS`。
+- [ ] **重启与登出生命周期**：重启客户端后在未登录前不提前弹出 window/overlay，完成登录认证后恢复此前可见实例；登出、切换账号或被强制下线时立即关闭 window/overlay、清理热键/音频与侧栏桥，旧页面桥调用收到 `SESSION_CHANGED`，重新登录后不错串旧账号窗口或 token。
+- [ ] **更新入口**：「已安装」工具栏的「检查更新」按钮手动点击有 loading 与结果提示并触发检查；登录后自动检查与更新事件（`plugins://updates`）能刷新已安装页报告与更新徽标（限流生效不循环请求）。
 - [ ] **插件页**：确认它只是宿主的「已安装 / 插件市场 / 全局设置」页面，不是你的 surface；你的插件不需要也无法往插件页注入界面。
 - [ ] **键盘与可访问性**：只按 Tab 能到达所有可操作控件，焦点环可见；没有键盘陷阱；状态与错误通过 `role="status"` / `aria-live` 播报；图标按钮有 `aria-label`；中文文案准确、无内部术语。
 
@@ -224,7 +228,7 @@ python -m http.server 8765 --directory ui
 
 - [ ] **能力逐项验证**（只验证声明了的；没有声明的能力调用应得到 `CAPABILITY_NOT_DECLARED`，不要为了测试去声明用不到的能力）：
     - `notify.send`：发送测试通知；在客户端关闭通知总开关/开启勿扰/关闭单插件通知后发送 → 返回 `{skipped:true, reason}` 属正常，界面提示「已跳过/未发送」，不报错；
-    - `hotkey.global`：按默认键触发；在「全局设置 → 插件热键」中改绑、禁用、恢复默认后行为正确；与其它插件/系统热键冲突时有降级路径（按钮仍可用或提示冲突）；
+    - `hotkey.global`：按默认键触发；在「全局设置 → 插件热键」中改绑、禁用、恢复默认后行为正确；与其它插件/系统热键冲突时有降级路径（按钮仍可用或提示冲突）；把默认键改为与语音 PTT 键相同的组合 → 拒绝并返回 `HOTKEY_CONFLICT`（`details.reason: "PTT_CONFLICT"`）；关闭最后一个 surface（关侧栏标签且无 window/overlay 存活）后热键释放不再触发，切聊天隐藏侧栏时仍有效；
     - `external.open`：点击后由系统默认浏览器打开 https 链接；非 https 被拒绝；
     - `file.pickRead`：用户主动选择文件后能读取；取消选择时有正常提示；不要试图读取未选择文件；
     - `audio.play`：内置音频能播放/停止；无音频设备或失败时有降级提示；不自动循环扰民。
@@ -261,7 +265,7 @@ python -m http.server 8765 --directory ui
 - [ ] 数据渲染用 `textContent`/DOM API；没有把不可信数据拼进 `innerHTML`、URL 或选择器。
 - [ ] 所有资源是 `./` 相对路径且都在 `ui/` 下；没有 `localhost`、外网 CDN、开发机地址或硬编码环境。
 - [ ] 没有 token、Cookie、API key、密码、个人数据、真实用户角色名/ID 写进代码、manifest、KV、localStorage 或日志。
-- [ ] `localStorage`/`sessionStorage` 只用于非敏感临时缓存（或完全不用于私有数据）；持久数据走 `host.kv`/`host.fs`，并记住 KV 是明文存储。
+- [ ] 完全不使用 `localStorage`/`sessionStorage`/IndexedDB（侧栏 opaque origin 下不可用）；持久数据走 `host.kv`/`host.fs`，并记住 KV 是明文存储。
 - [ ] 外部链接通过 `host.openExternal`；`origins` 最小化，且页面 CSP `meta`（如有）与之同步。
 - [ ] 错误信息不泄露内部路径、堆栈或敏感数据；面向用户的是中文、可操作的提示。
 

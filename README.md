@@ -4,7 +4,7 @@
 
 - 文档站：<https://3v-tech.github.io/ybbubble-plugin-docs/>
 - 插件示例仓库：<https://github.com/3v-tech/ybbubble-plugin-sample>
-- 适用契约：插件 API 1.0（`apiVersion: "1.0"`）· 平台 OpenAPI 1.40.0 · 最后核对 2026-12-28
+- 适用契约：插件 API 1.0（`apiVersion: "1.0"`）· 平台 OpenAPI 1.49.0 · 最后核对 2027-01-02
 
 本文档面向插件开发者，覆盖：入门、插件包与 manifest、Host Bridge API、平台只读 API、权限与安全、本地开发/测试、React/Vite 框架开发、发布政策、官方样例导览、排障与 FAQ。
 
@@ -21,7 +21,7 @@
 │  ├─ changelog.md
 │  ├─ guide/                 入门、包结构、manifest、本地开发、测试、React/Vite 开发、驻留区与 UI、权限与安全、发布与上下架、样例、排障、FAQ
 │  └─ reference/             Host Bridge API、平台只读 API
-├─ scripts/verify_docs.py    文档校验（站内链接、导航、公开边界检查）
+├─ scripts/verify_docs.py    文档校验（站内链接、导航、公开边界、内嵌 manifest 示例与 OpenAPI 版本一致性）
 └─ .github/workflows/docs.yml GitHub Actions：校验 + 构建 + 发布 GitHub Pages
 ```
 
@@ -60,7 +60,7 @@ mkdocs serve
 `.github/workflows/docs.yml` 在 **push / PR 到 `main`** 以及手动 `workflow_dispatch` 时运行：
 
 1. 安装 `requirements.txt`（MkDocs Material）；
-2. `python scripts/verify_docs.py`：站内链接、图片、导航文件、公开边界/禁词检查；
+2. `python scripts/verify_docs.py`：站内链接、图片、导航文件、公开边界/禁词检查、内嵌 manifest JSON 示例合法性校验与全站 OpenAPI 版本一致性检查；
 3. `python -m mkdocs build --strict` 生成 `site/`；
 4. 非 PR 的 `main` 构建通过后，上传 Pages artifact 并部署到 GitHub Pages。
 

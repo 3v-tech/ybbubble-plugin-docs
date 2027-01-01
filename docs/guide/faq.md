@@ -2,7 +2,7 @@
 
 > 面向插件作者的快速问答：发布与上架、开发能力与网络、数据与存储、版本兼容与反馈。每条只给结论，细节请点进对应页面。
 >
-> **适用版本**：插件 API 1.0 · 2026-12-27 核对（平台 OpenAPI 1.40.0）
+> **适用版本**：插件 API 1.0 · 2027-01-02 核对（平台 OpenAPI 1.49.0）
 
 ## 发布与市场
 
@@ -52,6 +52,10 @@
 
 不需要，也不能。当前插件是**纯 UI**：静态 HTML / CSS / JavaScript 运行在沙箱 WebView / iframe 中；`logic` 仅预留，当前不加载、不执行；ZIP 里不允许 `native/`、`server/` 或可执行文件。所有系统能力与平台数据都经 `window.ybbubbleHost`。见[权限、安全与沙箱](permissions-and-security.md)与[插件包结构](package-format.md)。
 
+### 插件功能默认开启吗？在哪里开关？
+
+默认**开启**，所有普通用户都可使用插件市场安装官方认证包，也可安装本地未签名包（本地 ZIP / 远端 URL / 本机回环链接 `http://127.0.0.1:60731/plugins/install?url=...`，都会弹确认、未签名标「未认证」并需勾选风险确认，不会静默安装）。用户可在客户端全局「**设置 → 启用插件功能**」开关插件功能（重启保持）；运维也可显式设置进程环境变量 `YBBUBBLE_PLUGINS_ENABLED`（`1/true/on/yes` 为开，`0/false/off/no` 为关）强制覆盖持久化开关。关闭插件功能会释放全部插件 window/overlay、注销桥与热键/音频/订阅；未签名本地包安装后按声明授予 `platformScopes`，但平台 API 仍按用户自身权限校验（无权限返回 403），请只安装可信来源插件。
+
 ### 插件能访问网络吗？能直接读/写平台数据吗？
 
 只能按规则访问：**页面直连**仅限 `origins` 中声明的精确 HTTPS 来源（且受 CORS 限制），CSP 的 `connect-src` 也只放行这些来源；**平台数据**只能走 `host.platform.request`，由宿主以当前登录用户身份代发只读请求。平台不提供写接口（`POST /characters/enrich` 也是语义只读的补全）。不能直连平台 API、不能发任意请求、不能加载远程脚本/样式/字体。详见[外部直连](permissions-and-security.md#origins)与[平台只读 API](../reference/platform-api.md)。
@@ -69,7 +73,7 @@
 可以，但要先声明并由用户安装确认：
 
 - **通知**：声明 `notify.send` 能力，调用 `host.notify.send`；受通知总开关、勿扰、单插件开关约束，可能返回 `{skipped:true, reason}`（这是正常结果）。
-- **热键**：声明 `hotkeys` + `hotkey.global` 能力，并在运行时 `host.hotkey.register`（只写 manifest 不会自动注册）；用户可在「全局设置 → 插件热键」改绑/禁用。
+- **热键**：声明 `hotkeys` + `hotkey.global` 能力，并在运行时 `host.hotkey.register`（只写 manifest 不会自动注册）；用户可在「全局设置 → 插件热键」改绑/禁用。热键在至少一个 surface 存活时有效，关闭最后一个 surface（或登出/切号）后释放；与语音 PTT 键冲突会返回 `HOTKEY_CONFLICT`（`details.reason: "PTT_CONFLICT"`）。
 - **账号数据**：声明 3 个只读 scope 中实际需要的项，通过 `host.platform.request` 读取；宿主和平台都会按当前用户真实权限鉴权，可能返回 403。
 详见[权限模型](permissions-and-security.md#permission-model)与 [Host Bridge API](../reference/host-bridge.md)。
 
@@ -77,7 +81,7 @@
 
 可以透明，但要显式声明。`overlay` 默认是不透明窗口；在 `surfaces.overlay[]` 加 `"transparent": true`（需支持该字段的客户端），并把页面 `html, body` 背景设为透明，就能透出桌面/游戏画面；卡片圆角、背景与可读性由页面自己绘制。旧客户端会忽略该字段，仍渲染为不透明窗口。
 
-`overlay` 始终置顶、不占任务栏/Alt-Tab、打开/聚焦时**不抢键盘焦点**。`interaction.default` 决定交互：`click-through`（默认，鼠标穿透、不可聚焦）或 `interactive`（可点击，但只有用户点击后才获得焦点）。透明不改变这两套语义；`transparent` 只支持 `overlay`，且不保证覆盖独占全屏/系统安全桌面。详见[界面与驻留区 § 置顶浮层](surfaces-and-ui.md#overlay)。
+`overlay` 始终置顶、不占任务栏/Alt-Tab、打开/聚焦时**不抢键盘焦点**。`interaction.default` 决定交互：`click-through`（默认，鼠标穿透、不可聚焦）或 `interactive`（可点击，但只有用户点击后才获得焦点）。声明 `userSwitchable: true` 时，用户可在「插件 → 已安装 → 该插件 → **窗口与浮层**」控制区随时切换「鼠标穿透 / 可交互」，也可在该控制区打开/隐藏/销毁浮层、切换置顶与重置位置；只声明 `overlay` 没有 `sidebar` 的旧插件也能从这里手动打开。透明不改变这两套语义；`transparent` 只支持 `overlay`，且不保证覆盖独占全屏/系统安全桌面。详见[界面与驻留区 § 置顶浮层](surfaces-and-ui.md#overlay)。
 
 ### 平台只读接口有哪些？能写数据吗？
 
@@ -90,26 +94,31 @@
 - **`host.kv`**：键值 JSON 存储，按「插件 + 当前平台账号」隔离（未登录为 guest）；适合偏好、收藏、轻量状态。
 - **`host.fs`**：插件专属数据目录内的文件读写，仅相对 POSIX 路径、单次 ≤ 64 MiB、默认原子写、拒绝符号链接逃逸；适合文件类数据。
 
-浏览器 `localStorage` / `sessionStorage` / `IndexedDB` **只可放可丢弃的临时 UI 缓存**，不要存业务/敏感数据。详见[存储与数据生命周期](permissions-and-security.md#storage)。
+侧栏 iframe 运行在 `sandbox="allow-scripts"` 的 **opaque origin** 下，浏览器 `localStorage` / `sessionStorage` / `IndexedDB` **在侧栏内不可用**（访问会抛 `SecurityError`）；请把持久化数据放进宿主 `host.kv.*`。详见[存储与数据生命周期](permissions-and-security.md#storage)。
 
 ### 可以用 localStorage 存偏好或账号数据吗？
 
-**不建议，敏感数据禁止。** 浏览器存储按页面来源共享、不按「插件 + 账号」隔离，也不在卸载时勾选「清除插件数据」的清理范围内，可能被清理或丢失；而且插件根本拿不到 token，不要尝试存。偏好、收藏、同步状态用 `host.kv`；文件用 `host.fs`。官方样例完全不用 localStorage。见[存储与数据生命周期](permissions-and-security.md#storage)。
+**不能。** 侧栏是 `sandbox="allow-scripts"`（不含 `allow-same-origin`）的 opaque origin 沙箱，`localStorage` / `sessionStorage` / IndexedDB 都被浏览器禁用，读写会抛 `SecurityError`；不同插件 iframe 的 DOM 与存储也互相隔离，无法互读。原生 `window`/`overlay` 也是插件隔离上下文，为保持跨驻留区行为一致同样不要用浏览器存储。持久化一律使用宿主 `host.kv.get/set/delete/list/clear/onChange`（按「插件 + 当前账号」隔离，切换账号后命名空间随之切换）。官方样例完全不用 localStorage。见[存储与数据生命周期](permissions-and-security.md#storage)。
 
 ### 卸载或停用后数据还在吗？怎么清空？
 
 - **停用**：释放热键、音频、驻留区等运行资源，调用被拒绝；数据保留。
 - **卸载**：默认**保留**插件数据（KV 与专属目录），重新安装同一插件后可恢复；卸载确认框可勾选「同时清除插件数据（清除后无法恢复）」，才会清空。
-- 当前客户端**没有单独的「清空插件数据」入口**；要清空可在卸载时勾选，或在插件自己的 UI 里调用 `host.kv.clear()` / `host.fs.delete(...)`。
+- 清空可在卸载时勾选「同时清除插件数据」，或在插件自己的 UI 里调用 `host.kv.clear()` / `host.fs.delete(...)`；若当前客户端详情提供「清除本地数据」操作，宿主会先真销毁该插件的原生 window/overlay 并关闭侧栏再清理数据，防止后台脚本写回。
 - 覆盖安装/更新默认保留数据。见[安装授权、停用与卸载](permissions-and-security.md#install-auth)。
 
-### 为什么客户端不显示最近活动、版本固定/回滚？
+### 为什么客户端不显示最近活动、版本固定/回滚？怎么检查更新和管理浮层？
 
-当前客户端面向普通用户做了简化：只保留插件信息、启用/停用、更新、卸载等常用能力；没有「最近活动」面板、版本固定/回滚、存储占用/清理、开发者元数据等入口。这些**不是插件 API**，不要依赖旧文档或旧截图里的界面。通知与热键设置位于插件页「全局设置」；清除数据通过卸载时勾选「同时清除插件数据」。见[文档变更记录](../changelog.md)与[数据问题](troubleshooting.md#data)。
+「最近活动」面板、版本固定/回滚、存储占用/开发者元数据等仍不在普通用户界面，也不是插件 API。但常用的浮层恢复与更新入口已经提供：
+
+- **窗口与浮层**：在「插件 → 已安装 → 该插件」详情的 **「窗口与浮层」** 控制区（不是旧的顶层管理标签页，也不要找独立的 `SurfaceManagerPanel` 页面），可打开/显示聚焦、隐藏、销毁 window/overlay，切换 Overlay 鼠标穿透 ↔ 可交互、置顶与重置位置。
+- **检查更新**：「已安装」页已恢复 **「检查更新」** 按钮；客户端登录成功后也会自动检查更新，并订阅更新事件自动刷新报告与列表。
+
+通知与热键设置位于插件页「全局设置」；全局插件总开关位于全局「设置 → 启用插件功能」。见[文档变更记录](../changelog.md)与[数据问题](troubleshooting.md#data)。
 
 ### 支持哪些客户端版本？旧 v1 插件还能用吗？
 
-当前插件 API 为 **1.0**（`apiVersion: "1.0"`、`schemaVersion: "1.0"`）；其他 `apiVersion` 会被拒绝。可在 manifest 用 `minClientVersion`（可选，SemVer）声明最低客户端版本；当前客户端只做格式校验，**不以此阻断安装**，实际可运行性以当前正式客户端验证为准。旧 v1 插件体系已退役，不兼容；请按当前文档与样例重新开发。见[manifest.json 参考](manifest.md)与[文档变更记录](../changelog.md)。
+当前插件 API 为 **1.0**（`apiVersion: "1.0"`、`schemaVersion: "1.0"`）；其他 `apiVersion` 会被拒绝。可在 manifest 用 `minClientVersion`（可选，SemVer）声明最低客户端版本：**安装与更新时会做 SemVer 强制比较，低于 `minClientVersion` 的客户端将拒绝安装/更新**（预览与错误提示会显示所需版本），请声明准确版本并让用户升级客户端。旧 v1 插件体系已退役，不兼容；请按当前文档与样例重新开发。见[manifest.json 参考](manifest.md)与[文档变更记录](../changelog.md)。
 
 ### 改完代码或权限后怎么生效？为什么重新打开还是旧的？
 
@@ -121,7 +130,7 @@
 
 ### 为什么在浏览器里能看，在客户端里却空白？
 
-浏览器静态预览没有 `window.ybbubbleHost`，样例只会显示「未检测到插件宿主」；它不能验证真实能力/平台调用。客户端空白通常是：entry 路径/资源相对路径错误、内联脚本/远程资源被 CSP 拦截、JS 运行时异常、插件未启用、或 overlay 处于点击穿透导致无法点击。按[运行异常](troubleshooting.md#runtime)与[宿主未注入](troubleshooting.md#host-missing)逐步排查。
+浏览器静态预览没有 `window.ybbubbleHost`，样例只会显示「未检测到插件宿主」；它不能验证真实能力/平台调用。客户端空白通常是：entry 路径错误、资源路径异常、内联脚本/远程资源被 CSP 拦截、JS 运行时异常（含在侧栏调用 `localStorage` 抛 `SecurityError`）、插件或插件总开关未启用、或 overlay 处于点击穿透导致无法点击（可到详情「窗口与浮层」切换可交互模式，前提 `userSwitchable: true`）。按[运行异常](troubleshooting.md#runtime)与[宿主未注入](troubleshooting.md#host-missing)逐步排查。
 
 ### 遇到 bug 或安全漏洞怎么报告？
 

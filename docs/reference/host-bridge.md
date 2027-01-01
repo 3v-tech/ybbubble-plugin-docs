@@ -1,6 +1,6 @@
 # Host Bridge API（`window.ybbubbleHost`）
 
-> 适用版本：插件 API 1.0（`apiVersion: "1.0"`）· YBBubble 桌面客户端当前正式版 · 最后核对 2026-12-27。
+> 适用版本：插件 API 1.0（`apiVersion: "1.0"`）· 平台 OpenAPI 1.49.0 · YBBubble 桌面客户端当前正式版 · 最后核对 2027-01-02。
 
 本页是插件界面里 `window.ybbubbleHost` 的完整参考：宿主在什么时机注入、通用调用约定、每个方法与参数/返回/错误，以及能力声明、降级与兼容性建议。平台账号数据接口见 [平台只读 API](platform-api.md)；清单里的 `capabilities`、`platformScopes`、`events`、`hotkeys` 声明见 [manifest.json 参考](../guide/manifest.md) 与 [权限、安全与沙箱](../guide/permissions-and-security.md)。
 
@@ -33,7 +33,7 @@ const detected = detectHost();
 if (!detected.ok) {
   // 在页面里显示“请在 YBBubble 客户端中打开”；禁用依赖宿主能力的按钮
 } else {
-  const ctx = await detected.host.getContext(); // { pluginId, version, surface, instanceId }
+  const ctx = await detected.host.getContext(); // { pluginId, version, surface, instanceId, surfaceId? }
   console.log("running in", ctx.surface, ctx.instanceId);
 }
 ```
@@ -61,7 +61,7 @@ if (!detected.ok) {
 
 - `details` 可能是 `undefined`，读取时用 `err.details?.reason`。
 - 建议把任何非结构的 rejection 归一化成 `{ code: "UNKNOWN", message: String(err) }` 再展示，避免页面脚本因未捕获异常中断。
-- **只有平台只读代理会把上游 HTTP 状态作为正常结果返回**（`{ status, data }`，包括 401/403/404/429/5xx）。其它方法在业务失败时一律 reject。详见 [平台只读 API](platform-api.md)。
+- **只有平台只读代理会把上游普通 HTTP 业务状态作为正常结果返回**（`{ status, data }`，如 403/404/429/5xx）。注意例外：未登录/凭证失效 reject `TOKEN_EXPIRED`；普通过期 401 由宿主自动刷新重试；账号吊销、强制下线、强制升级等平台控制信号由宿主接管并返回结构化错误，而不是普通 401 body。其它方法在业务失败时一律 reject。详见 [平台只读 API](platform-api.md)。
 
 ### 参数与身份
 
@@ -96,13 +96,14 @@ if (!detected.ok) {
 | `SCOPE_NOT_GRANTED` | 平台只读范围未声明或安装时未授权 | `SCOPE_NOT_DECLARED`、`SCOPE_NOT_GRANTED`（附 `details.scope`） |
 | `PERMISSION_DENIED` | 宿主拒绝：功能未启用、调用方不是已登记界面、目标不在允许范围、插件被停用、驻留区未声明等 | `PLUGINS_DISABLED`、`PLUGIN_DISABLED`、`UNKNOWN_SURFACE`、`PLATFORM_TARGET_NOT_ALLOWED`、`SURFACE_NOT_DECLARED`、`SURFACE_LIMIT_REACHED`、`PLUGIN_VERSION_CHANGED`、`METHOD_NOT_ALLOWED`、`INVALID_CALLER` |
 | `RATE_LIMITED` | 平台调用超过宿主 **60 次/分钟/插件** | `RATE_LIMITED`；`details.limitPerMinute` 与 `retryAfter` 秒 |
-| `TOKEN_EXPIRED` | 当前用户未登录或登录已失效，宿主无法代发平台请求 | `NOT_AUTHENTICATED` |
-| `UPSTREAM_ERROR` | 平台代理的上游传输、凭据或配置异常 | `TIMEOUT`、`NETWORK`、`RESPONSE_TOO_LARGE`、`TRANSPORT_UNAVAILABLE`、`TOKEN_UNAVAILABLE`、`TOKEN_NETWORK`、`TOKEN_INVALID`、`PLATFORM_NOT_CONFIGURED`、`PLATFORM_PROXY_UNAVAILABLE` |
+| `TOKEN_EXPIRED` | 当前用户未登录或登录已失效，宿主无法代发平台请求 | `NOT_AUTHENTICATED`（`details.reason`） |
+| `SESSION_CHANGED` | 会话代次已变更：发生登出、切换账号、会话被替换/撤销或强制下线，当前页面属于旧会话代次 | `details.reason` 同为 `"SESSION_CHANGED"`；停止所有操作、定时器与自动刷新，提示「会话已结束或切换，请重新打开面板」；不要重试或试图复用旧状态 |
+| `UPSTREAM_ERROR` | 平台代理的上游传输、凭据换取或配置异常（换票临时故障属可重试的上游问题，不等于退出登录） | `TIMEOUT`、`NETWORK`、`RESPONSE_TOO_LARGE`、`TRANSPORT_UNAVAILABLE`、`TOKEN_UNAVAILABLE`（换票临时故障，指数退避重试）、`TOKEN_NETWORK`（换票网络失败，退避重试）、`TOKEN_INVALID`、`PLATFORM_NOT_CONFIGURED`、`PLATFORM_PROXY_UNAVAILABLE`（`details.reason`） |
 | `NOT_FOUND` | 资源不存在：文件、热键对应实例、驻留区实例等 | `SURFACE_NOT_FOUND`、`SURFACE_WINDOW_MISSING`、`PLUGIN_NOT_INSTALLED`、`PLUGIN_PACKAGE_MISSING`、`FILE_UNAVAILABLE` 等 |
 | `PATH_OUT_OF_SCOPE` | `fs.*` 路径越界/非法，或 `audio.play` 路径越界 | `PARENT_TRAVERSAL`、`ABSOLUTE_PATH`、`SYMLINK`、`AUDIO_PATH_*` 等（见对应小节） |
 | `FILE_TOO_LARGE` | 文件选择或文件读写超过上限 | `READ_TOO_LARGE`、`WRITE_TOO_LARGE` 等，附 `details.limitBytes` |
 | `TOO_MANY_FILES` | 文件选择数量超过上限 | 附 `details.selected`、`details.max` |
-| `HOTKEY_CONFLICT` | 热键被占用或属于保留组合 | `plugin`、`system`、`reserved`（附 `details.chord` 等） |
+| `HOTKEY_CONFLICT` | 热键被占用、属于保留组合，或与客户端语音 PTT 冲突 | `details.source` 为 `plugin`、`system`、`reserved`（附 `details.chord` 等）；与语音 PTT 键冲突时 `details.reason` 为 `"PTT_CONFLICT"` |
 | `INVALID_URL` | `openExternal` 的 URL 不合规 | `EMPTY_URL`、`URL_TOO_LONG`、`INVALID_CHARACTER`、`NON_HTTPS_SCHEME`、`MISSING_AUTHORITY`、`USERINFO_NOT_ALLOWED`、`INVALID_HOST`、`INVALID_PORT`、`MISSING_URL` |
 | `STORAGE_ERROR` | 本地 KV 读写失败或数据损坏 | `CORRUPT_KV`、`IO` 等 |
 | `INTERNAL_ERROR` | 宿主内部或系统后端失败（存储服务未就绪、通知/外链/音频/文件选择后端失败等） | `NOTIFICATION_BACKEND_FAILED`、`OPEN_EXTERNAL_FAILED`、`AUDIO_*`、`FILE_*`、`HOTKEY_BACKEND_*` 等 |
@@ -116,7 +117,7 @@ if (!detected.ok) {
 
 | 方法 | 参数 | 成功返回 |
 |---|---|---|
-| `host.ready()` | 无 | `{ pluginId, version, surface, instanceId }` |
+| `host.ready()` | 无 | `{ pluginId, version, surface, instanceId, surfaceId }` |
 | `host.getContext()` | 无 | 同上；两者等价，任选其一（推荐 `getContext()`） |
 
 返回字段：
@@ -127,13 +128,15 @@ if (!detected.ok) {
 | `version` | string | 当前生效版本（SemVer） |
 | `surface` | string | `"sidebar"`、`"window"` 或 `"overlay"` |
 | `instanceId` | string | 当前实例 ID：侧栏恒为 `"default"`；`window`/`overlay` 单开时通常为 `"default"`，`multiOpen: true` 时通常为 `"1"`、`"2"`……，或打开时显式传入的 `instanceId` |
+| `surfaceId` | string \| null（可选） | 当前 surface 在 manifest 中声明的 `id`：sidebar 填对应 sidebar 声明 id（如 `"main"`、`"control"`），原生 window/overlay 填其声明 `id`，未知时为 `null`；旧客户端可能不含此字段（按可选处理） |
 
+- `surface` + `surfaceId` 共同定位「当前是哪一个声明项」：同一插件声明多个 sidebar（都加载同一个 `entry`）时，用 `surfaceId` 区分并渲染对应侧栏视图。
 - `getContext()` 只提供宿主上下文，**不返回**当前登录用户、角色、token 或其他账号信息。需要账号摘要时调用平台只读接口 `GET /me`（见 [平台只读 API](platform-api.md)）；未登录时该调用会失败，请按未登录处理。
-- `ready()` / `getContext()` 不需要声明任何能力，也不受 `capabilities` 约束。
+- `ready()` / `getContext()` 不需要声明任何能力，也不受 `capabilities` 约束；会话代次失效（如登出后旧页面未销毁）时同样可能返回 `SESSION_CHANGED`。
 
 ```js
 const context = await window.ybbubbleHost.getContext();
-// 例：{ pluginId: "official.sample-sidebar-api", version: "1.0.0", surface: "sidebar", instanceId: "default" }
+// 例：{ pluginId: "official.sample-sidebar-api", version: "1.0.0", surface: "sidebar", instanceId: "default", surfaceId: "main" }
 ```
 
 ## 日志：`host.log(level, message, fields?)`
@@ -157,7 +160,9 @@ try { await host.log("warn", "notify skipped", { reason: "DND" }); } catch (_) {
 
 ## KV 存储：`host.kv.*`
 
-KV 是宿主提供的插件主存储，用于保存偏好、轻量状态等。它按 **`pluginId` + 当前用户**隔离：同一个插件的所有驻留区（侧栏、窗口、浮层）在同一用户下共享同一命名空间；不同插件、不同用户互不可见；未登录时使用 guest 命名空间。切换账号后读写的是新用户的命名空间。
+KV 是宿主提供的插件主存储，用于保存偏好、轻量状态等。它按 **`pluginId` + 当前用户**隔离：同一个插件的所有驻留区（侧栏、窗口、浮层）在同一用户下共享同一命名空间；不同插件、不同用户互不可见；未登录时使用 guest 命名空间。切换账号后命名空间随之切换（旧页面本身也因会话代次变更收到 `SESSION_CHANGED`，不应继续跨账号写入）。
+
+侧栏 iframe 运行在 `sandbox="allow-scripts"` 的 **opaque origin** 下，`localStorage`/`sessionStorage`/IndexedDB 均不可用（访问抛 `SecurityError`）；所有驻留区持久化与跨实例共享请统一使用本节的 `host.kv.*`（方法：`get` / `set` / `delete` / `list` / `clear` / `onChange`），不要依赖浏览器 Web Storage。
 
 | 方法 | 参数 | 成功返回 | 说明 |
 |---|---|---|---|
@@ -358,10 +363,10 @@ try {
 - 已注册且生效绑定不同却用同一个 `id` 再次注册 → `INVALID_ARGUMENT`（`details.reason: "HOTKEY_ALREADY_REGISTERED"`，附 `binding`、`requested`）；请先 `unregister`，或让用户在宿主设置中改绑。相同绑定重复注册是幂等的。
 - **触发**：注册成功后，宿主在该热键被按下时把 `{ pluginId, hotkeyId, chord }` 推给 **该插件所有已登记、且本地登记了该 `id` handler 的驻留区**。请用 `payload.hotkeyId` 匹配热键（`chord` 会因用户改绑变化）；只有按下事件，没有抬起事件。页面隐藏（窗口关闭只是隐藏，WebView 仍存活）时仍可收到触发。
 - **多开去重**：`window`/`overlay` 若声明 `multiOpen: true`，不要在多个实例中各注册同一个热键——一次按键会触发所有登记了 handler 的实例，造成重复通知/重复播放。官方样例只在单实例侧栏注册热键，多开窗口只调用 `list()` 展示状态，并通过 `surface.open({ type: "sidebar", id: "main" })` 请求打开侧栏。若用户只打开独立窗口而侧栏从未加载，热键尚未注册，UI 应给出说明与“启用热键”入口。
-- **冲突**：`register` reject `HOTKEY_CONFLICT`，`details` 含 `chord`、`source`（`"plugin"` 被其他插件/热键占用、`"system"` 被系统或其他应用占用、`"reserved"` 属于保留组合）、`pluginId`、`hotkeyId`；`plugin` 来源还含 `ownerPluginId`、`ownerHotkeyId`，`reserved` 来源含 `reservedReason`。被拒条目会保留为 `state: "conflict"` 出现在 `hotkey.list()` 中；提示用户到宿主设置页改绑/禁用，或关闭占用程序后重试。插件不能自行改绑或禁用热键。
+- **冲突**：`register` reject `HOTKEY_CONFLICT`，`details` 通常含 `chord`、`source`（`"plugin"` 被其他插件/热键占用、`"system"` 被系统或其他应用占用、`"reserved"` 属于保留组合）、`pluginId`、`hotkeyId`；`plugin` 来源还含 `ownerPluginId`、`ownerHotkeyId`，`reserved` 来源含 `reservedReason`。**与客户端语音发言快捷键（PTT）冲突**：当组合键与当前语音 PTT 绑定相同时，`hotkey.register`（以及用户在宿主改绑插件热键）会被拒绝，错误码同为 `HOTKEY_CONFLICT`，`details.reason` 为 `"PTT_CONFLICT"`（message 明确提示与 PTT 冲突）；反向地，用户修改 PTT 绑定若撞上插件已注册热键也会被宿主拒绝。被拒条目会保留为 `state: "conflict"` 出现在 `hotkey.list()` 中；提示用户换组合键或到设置页调整。插件不能自行改绑或禁用热键。
 - **chord 语法**：`Ctrl` / `Alt` / `Shift` / `Win` 至少一个修饰键 + 一个主键；主键支持 `F1`–`F12`、`A`–`Z`、`0`–`9`、`Space`、`Tab`、`Enter`、`Esc`、`Insert`、`Delete`、`Home`、`End`、`PageUp`、`PageDown`、`Up`、`Down`、`Left`、`Right`；大小写不敏感，修饰键顺序任意，规范化输出为 `Ctrl+Alt+Shift+Win+Key` 顺序。常见系统保留组合（如 `Alt+F4`、`Alt+Tab`、`Ctrl+Alt+Delete`、`Ctrl+Shift+Esc`、多数 `Win+*` 组合以及常用编辑快捷键）会以 `source: "reserved"` 被拒。
 - 其它错误：`INVALID_ARGUMENT`（`INVALID_HOTKEY_CHORD`、`INVALID_DEFAULT`、`INVALID_HOTKEY_ID`、`INVALID_PURPOSE`、`MISSING_HOTKEY_ID`、`HOTKEY_CHORD_REQUIRED` 等）；`INTERNAL_ERROR`（`HOTKEY_BACKEND_UNAVAILABLE` / `HOTKEY_BACKEND_FAILED`）；`CAPABILITY_NOT_DECLARED`（未声明 `hotkey.global`）。
-- 释放：插件停用、卸载、更新时宿主会释放该插件全部热键；页面也可以主动 `unregister(id)`。建议在侧栏/主实例隐藏时保留注册，由宿主统一释放（官方样例即如此）。
+- **生效条件与释放**：插件全局热键在其**至少有一个存活 surface**（侧栏 tab 未关闭、window 或 overlay 存活）时有效；切到聊天/设置或折叠右栏只是隐藏侧栏 slot（不销毁 iframe），热键继续有效。当关闭最后一个侧栏 iframe 或释放某 surface 后，若该插件已无任何存活的 Bridge label / surface，宿主会**自动注销该插件全部全局热键并停止其音频**（不删除持久 KV 数据）。插件停用、卸载、更新、登出/切号/会话强制下线或关闭全局插件开关时同样释放全部热键。页面也可以主动 `unregister(id)`。建议在侧栏/主实例正常存活时保留注册，由宿主统一释放。
 
 ```json
 // manifest.json（节选）：声明默认键与用途；仍需运行时 register
@@ -395,8 +400,9 @@ async function registerToggleHotkey() {
   } catch (err) {
     hotkeyReady = false;
     if (err && err.code === "HOTKEY_CONFLICT") {
-      // err.details.source: "plugin" | "system" | "reserved"
-      showHint("热键冲突（" + (err.details && err.details.source) + "），可用按钮操作或到设置页改绑");
+      // 与语音 PTT 冲突时 err.details.reason === "PTT_CONFLICT"；其它冲突看 err.details.source
+      var why = err.details && (err.details.reason === "PTT_CONFLICT" ? "与语音 PTT 冲突" : err.details.source);
+      showHint("热键冲突（" + (why || "冲突") + "），可用按钮操作或到设置页改绑");
     } else {
       showHint("热键不可用，可用按钮操作");
     }
@@ -508,8 +514,11 @@ async function stopAudio() {
 | `voice.members.changed` | `{ channelId, channelMemberCount, onlineMemberCount, members: [{ userId, displayName, isSelf, selfMute, selfDeaf, serverMute, serverDeaf }] }` |
 | `client.lifecycle` | `{ event: "login" \| "logout" \| "account_switch" \| "session_replaced" \| "session_revoked" \| "forced_offline" \| "disconnect" }` |
 
-- `members` 只包含**当前语音频道**的成员（含自己，若有），字段为最小展示集合；`userId` 是十进制字符串或 `null`（未注册用户）。`channelMemberCount` = 当前频道人数；`onlineMemberCount` = 全服在线人数（跨频道、含自己）。旁听频道不参与频道归属与计数。
-- `client.lifecycle` 的 `disconnect` 表示语音连接断开（`loggedIn` 不变）；`logout`、`account_switch`、`session_replaced`、`session_revoked`、`forced_offline` 表示会话结束/切换。`login` 表示登录成功。
+- `members` 只包含**当前语音频道**的成员（含自己，若有），字段为最小展示集合：`userId`、`displayName`、`isSelf`、`selfMute`、`selfDeaf`、`serverMute`、`serverDeaf`（`events.getContext()` 快照里的 `voice.members` 也是同一投影结构）。
+  - **`userId` 字段语义（极易误用）**：它是**语音协议层的 Mumble `user_id`**（Mumble 注册用户的数字 ID 转成的十进制字符串；未注册/临时用户为 `null`），**不是**平台账号 `user_id`（`/me` 里的 `user_id`），也**不是 EVE `character_id`**。
+  - **不要拿成员 `userId` 去拼 `/esi/characters/{userId}` 查 ESI 角色**——ID 空间不同，只会查错人或 404。需要查「我自己」的账号/角色信息时，用 `platform.request` 调 `GET /me` 或 `GET /characters/reports/me`（分别需声明 `platform.me.read` / `platform.characters.read` 并受用户真实权限约束）；成员列表展示名直接使用成员项的 **`displayName`**。
+  - **`tier` / `own_tier` 不在成员事件里推送**：契约刻意只投影最小展示字段，成员项**没有** `tier` 字段，不要假设能据此判断成员频道马甲。`channelMemberCount` = 当前频道人数；`onlineMemberCount` = 全服在线人数（跨频道、含自己）。旁听频道不参与频道归属与计数。
+- `client.lifecycle` 的 `disconnect` 表示语音连接断开（`loggedIn` 不变）；`logout`、`account_switch`、`session_replaced`、`session_revoked`、`forced_offline` 表示会话结束/切换。`login` 表示登录成功。会话结束/切换后宿主还会清理插件 surface 与桥上下文（见[权限、安全与沙箱](../guide/permissions-and-security.md#storage)的会话代次说明）。
 
 **`events.getContext()` 快照**：
 
@@ -581,17 +590,18 @@ renderSnapshot(await host.events.getContext());
 
 ## 驻留区控制：`host.surface.*`
 
-`host.surface.*` 用于在插件自己的界面之间跳转、显示/隐藏实例、设置未读计数。**不能操作其他插件的驻留区**，也不能设置窗口位置/大小/置顶/交互模式；当前客户端主界面没有窗口/浮层管理面板，`overlay` 的交互模式按 manifest `interaction.default` 生效（`userSwitchable` 暂无主界面切换入口）。使用前需在 manifest `surfaces` 中声明对应驻留区；`surface.*` 不要求额外能力。
+`host.surface.*` 用于在插件自己的界面之间跳转、显示/隐藏实例、设置未读计数。方法只有 4 个：`surface.open`、`surface.focus`、`surface.close`、`surface.setUnread`。**不能操作其他插件的驻留区**，也不能通过桥设置窗口位置/大小/置顶/交互模式或真销毁窗口。用户侧的完整恢复与控制在客户端「插件 → 已安装 → 该插件 → **窗口与浮层**」控制区：可打开/显示/隐藏/**销毁** window/overlay、切换置顶与重置位置，并在 `userSwitchable: true` 时切换 Overlay「鼠标穿透 / 可交互」（旧的独立 `SurfaceManagerPanel` 页面不在主界面挂载，但详情里的控制区已提供官方入口）。使用前需在 manifest `surfaces` 中声明对应驻留区；`surface.*` 不要求额外能力。
 
 当前形态：
 
 - `sidebar`：由宿主管理的右侧栏，主窗口内的同层沙箱 iframe，**单实例**（`instanceId` 恒为 `"default"`）；用户在宿主 UI 的 rail/菜单中打开、切换、关闭。调用 `surface.open({ type: "sidebar", ... })` 是**请求宿主 UI 显示侧栏**，而不是由插件创建窗口；`focus`/`close` 对 sidebar 同样是请求宿主 UI 操作。
 - `window`：独立原生窗口，声明 `multiOpen: true` 时可多开；打开时显示并聚焦。
-- `overlay`：置顶浮层，声明 `multiOpen: true` 时可多开；**打开/聚焦永远不抢键盘焦点**；交互模式（点击穿透/可交互）按 manifest `interaction.default` 生效——当前客户端主界面没有窗口/浮层管理面板，也没有切换交互模式的入口（`userSwitchable` 仅为预留声明）；页面不能读取或修改当前交互模式。只声明 `overlay` 时用户在主界面没有可点击入口，务必同时提供 `sidebar` 等入口或由插件用 `host.surface.open` 打开，并保证点击穿透模式下仍可操作（如全局热键）。
+- `overlay`：置顶浮层，声明 `multiOpen: true` 时可多开；**打开/聚焦永远不抢键盘焦点**；默认交互模式按 manifest `interaction.default` 生效。声明 `userSwitchable: true` 时，用户可在详情「窗口与浮层」控制区切换「鼠标穿透 ↔ 可交互」（`false` 时锁定为默认值）；页面与桥仍不能读取或修改当前交互模式。用户也可在详情「窗口与浮层」直接手动打开 `overlay`，同时建议插件提供 `sidebar` 控制入口（如 `sample-overlay-voice` v1.1.0 起内置的控制侧栏）调用 `surface.open` 一键打开，并保证点击穿透模式下仍可操作（如全局热键）。
 
 ### `surface.open({ type, id?, instanceId? })`
 
-- `type` 必填：`"sidebar"`、`"window"` 或 `"overlay"`（大小写敏感）。`id` 省略时取该类型在 manifest 中声明的第一个驻留区；显式给出则必须是本插件已声明的对应 `id`，否则 `PERMISSION_DENIED`（`details.reason: "SURFACE_NOT_DECLARED"`）。`instanceId` 为 1–32 位 `[A-Za-z0-9._-]` 且不含 `..`。
+- 参数键名是 **`type`**（**不是 `kind`**；`kind` 只是返回对象 `SurfaceView` 里的字段名）。`type` 必填：`"sidebar"`、`"window"` 或 `"overlay"`（大小写敏感），漏传或传 `kind` 会得到 `INVALID_ARGUMENT`（`MISSING_SURFACE_TYPE`）。
+- `id` 可选：省略时取该类型在 manifest 中声明的第一个驻留区；显式给出则必须是本插件已声明的对应 `id`，否则 `PERMISSION_DENIED`（`details.reason: "SURFACE_NOT_DECLARED"`）。`instanceId` 可选，为 1–32 位 `[A-Za-z0-9._-]` 且不含 `..`。
 - `sidebar`：始终是单实例；宿主 UI 显示侧栏。成功返回一个 `SurfaceView`（`kind: "sidebar"`、`instanceId: "default"`、`visible: true`）；实际侧栏 iframe 的加载/聚焦由宿主 UI 完成。
 - `window` / `overlay`：
     - `multiOpen: false`（默认）：若该驻留区已有实例，则复用并显示（`window` 聚焦，`overlay` 不抢焦点）；此时再传不同的 `instanceId` 会得到 `INVALID_ARGUMENT`（`details.reason: "MULTI_OPEN_DISABLED"`）。
@@ -606,7 +616,7 @@ renderSnapshot(await host.events.getContext());
 - 选择器指向 `sidebar` 的判定：显式 `type: "sidebar"`；或未给 `type` 但 `id` 命中本插件声明的某个 `sidebar` id；或调用方本身是侧栏且未给 `type`/`id`。此时 `focus`/`close` 是请求宿主 UI 显示/隐藏侧栏，返回对应 `SurfaceView`。
 - 其它情况按 `type`、`id`、`instanceId` 组合匹配本插件 `window`/`overlay` 的存活实例；无匹配 → `NOT_FOUND`（`details.reason: "SURFACE_NOT_FOUND"`）；匹配到多个 → `INVALID_ARGUMENT`（`details.reason: "SURFACE_SELECTOR_AMBIGUOUS"`）；实例记录存在但窗口已丢失 → `NOT_FOUND`（`SURFACE_WINDOW_MISSING`）。当前安装版本与调用方登记的版本不一致 → `PERMISSION_DENIED`（`PLUGIN_VERSION_CHANGED`）。
 - `focus`：`window` 会取消最小化、显示并聚焦；`overlay` 只显示、不抢焦点；`sidebar` 请求宿主 UI 激活侧栏。成功返回 `SurfaceView`。
-- `close`：只隐藏，不销毁 WebView、不停止插件、不删除数据；隐藏期间事件订阅、KV 订阅、热键 handler 继续生效。再次 `open`/`focus` 会复用原实例与页面状态（`window`/`overlay`）。成功返回 `SurfaceView`，其中 `visible: false`。`sidebar` 的 `close` 是请求宿主 UI 关闭侧栏；侧栏 iframe 可能被卸载，不要假设关闭后页面脚本还继续运行。
+- `close`：对原生 `window`/`overlay` 是**只隐藏**（`window.hide()`、持久化 `visible=false`），**不销毁 WebView**、不停止插件、不删除数据；隐藏期间实例 WebView 仍存活（脚本、订阅与已注册的热键 handler 保留；若该插件侧栏随后也关闭且无任何其它存活 surface，宿主会按热键生命周期规则释放全局热键与音频）。再次 `open`/`focus` 会复用原实例与页面状态。成功返回 `SurfaceView`，其中 `visible: false`。要真正销毁 WebView（释放资源并确保重启不自动恢复）请引导用户在详情「窗口与浮层」控制区点「销毁」（宿主命令 `plugins_surface_destroy`）。`sidebar` 的 `close` 是请求宿主 UI 关闭侧栏，不要假设关闭后页面脚本还继续运行。
 - 同名 `id` 同时用于 `sidebar` 与 `window`/`overlay` 时，`focus`/`close` **务必显式带上 `type`**：仅给 `id` 会优先按 `sidebar` 解释（例如 `host.surface.close({ type: "window", id: "main", instanceId: "1" })`）。
 
 ### `surface.setUnread(count)`
@@ -666,8 +676,8 @@ async function openDataWindow() {
 通过宿主以**当前登录用户**身份调用平台只读接口；插件不接触 token/cookie。完整端点、参数、返回与错误见 [平台只读 API](platform-api.md)。
 
 - 请求：`{ method: "GET" 或 "POST", path, query?, body? }`。`path` 相对平台 API 前缀 `/api/v1`（如 `/me`，**不要**写 `/api/v1/me` 或绝对 URL）；只允许固定 9 条端点；不能传 `headers`（额外字段 → `INVALID_ARGUMENT`）；`query` 值只能是字符串或整数；`body` 仅 `POST /characters/enrich` 允许。
-- 返回：成功 resolve `{ status, data }`。**上游 HTTP 401/403/404/429/5xx 不是 reject**，而是 `status` 原样透传、`data` 为上游 JSON（空响应为 `null`，非 JSON 为字符串）。只有宿主的门禁/限流/传输/token 错误才 reject `{ code, message, details?, retryAfter? }`。
-- 典型宿主错误：`PERMISSION_DENIED`（`PLATFORM_TARGET_NOT_ALLOWED`、`PLUGIN_DISABLED`、`PLUGINS_DISABLED`）、`SCOPE_NOT_GRANTED`（`SCOPE_NOT_DECLARED` / `SCOPE_NOT_GRANTED`）、`RATE_LIMITED`（`retryAfter` 秒）、`TOKEN_EXPIRED`（`NOT_AUTHENTICATED`）、`UPSTREAM_ERROR`（`TIMEOUT` / `NETWORK` / `RESPONSE_TOO_LARGE` / …）。
+- **统一认证与令牌续期**：宿主走统一认证通道代发请求。上游普通非控制信号的非 2xx（如 403/404/429/5xx 等业务错误）成功 resolve `{ status, data }`（`status` 为上游状态码，`data` 为解析后的 JSON、空响应 `null` 或非 JSON 字符串）。**普通过期 401** 由宿主自动刷新/续期令牌并重试（包括滑动续期响应头处理），插件无感；**`AUTH_TOKEN_REVOKED`（账号/令牌被吊销）、客户端强制升级、强制下线**等平台控制信号由宿主控制流接管，**不会**伪装成普通 `{ status: 401, data }` 透传给插件：宿主触发对应控制回调，同时桥调用 reject **`code: "UPSTREAM_ERROR"`**、`details.reason` 为控制信号标识（如 `"AUTH_TOKEN_REVOKED"`）的结构化错误。插件收到后应停止自动刷新并展示 `message`（不要当业务数据解析或盲目重试）。
+- 典型宿主错误：`PERMISSION_DENIED`（`PLATFORM_TARGET_NOT_ALLOWED`、`PLUGIN_DISABLED`、`PLUGINS_DISABLED`）、`SCOPE_NOT_GRANTED`（`SCOPE_NOT_DECLARED` / `SCOPE_NOT_GRANTED`）、`RATE_LIMITED`（`retryAfter` 秒）、`TOKEN_EXPIRED`（`details.reason: "NOT_AUTHENTICATED"`，未登录/凭证失效）、`UPSTREAM_ERROR`（`TIMEOUT` / `NETWORK` / `RESPONSE_TOO_LARGE` / `TOKEN_UNAVAILABLE` / `TOKEN_NETWORK` 等）、`SESSION_CHANGED`（会话代次已变更）。其中 `TOKEN_UNAVAILABLE` / `TOKEN_NETWORK` 是平台换票服务临时故障/网络问题：**指数退避稍后重试，不要直接判定用户已退出登录**。
 - 每次调用计入该插件 **60 次/分钟**预算；超限的调用不触达上游。每次调用前先确认 manifest `platformScopes` 已声明所需 scope 且安装时已授权；平台仍按当前用户真实权限鉴权。
 
 ```js
@@ -696,7 +706,7 @@ try {
 | `ready()`、`getContext()`、`log()` | 无 | 始终可用（需宿主注入成功） |
 | `platform.request` | `platformScopes` 声明对应 scope | 安装时授予；`platform.me.read` / `platform.characters.read` / `platform.esi.read` 均不可单独撤回；停用/卸载插件即停止调用；平台仍按当前用户真实权限鉴权 |
 | `notify.send` | `capabilities` 含 `notify.send` | 受用户通知总开关、勿扰、单插件开关约束；`notifications` 可填展示说明 |
-| `hotkey.register` / `unregister` / `list` | `capabilities` 含 `hotkey.global`；建议同时声明 `hotkeys` | 安装授权；用户可在宿主设置中改绑/禁用/恢复默认；冲突由宿主仲裁；插件停用/卸载/更新时释放 |
+| `hotkey.register` / `unregister` / `list` | `capabilities` 含 `hotkey.global`；建议同时声明 `hotkeys` | 安装授权；用户可在宿主设置中改绑/禁用/恢复默认；冲突由宿主仲裁（含 PTT `PTT_CONFLICT`）；至少一个 surface 存活时有效，关闭最后一个 surface 或停用/卸载/更新/登出时释放热键与音频 |
 | `openExternal` | `capabilities` 含 `external.open` | 安装授权；仅 `https://` |
 | `dialog.openFiles` | `capabilities` 含 `file.pickRead` | 安装授权；只读、用户主动选择 |
 | `audio.play` / `audio.stop` | `capabilities` 含 `audio.play` | 安装授权；仅本地 WAV/MP3/OGG |
@@ -713,7 +723,7 @@ try {
 
 1. **先归一化错误**：把 rejection 统一转成 `{ code, message, details, retryAfter }`；`details.reason` 是细分依据，`message` 仅用于展示。
 2. **区分“宿主拒绝”与“平台上游非 2xx”**：后者不会 reject，而是 `{ status, data }`。判断顺序：先处理 catch 的宿主错误，再按 `status` 分支，最后校验 `data` 形状。
-3. **未登录/登录失效**：`TOKEN_EXPIRED`（`NOT_AUTHENTICATED`）或上游 401 → 显示“需要登录”并暂停自动刷新，允许手动重试；不要循环刷新/重试。上游 401 已由宿主自动刷新并重试一次。
+3. **会话失效与登录态**：`SESSION_CHANGED` → 旧会话已结束/切换，立即停止定时器与自动刷新并提示重新打开面板。`TOKEN_EXPIRED`（`NOT_AUTHENTICATED`）→ 显示“需要登录”并暂停自动刷新，允许用户手动重试；普通过期 401 已由宿主自动刷新并重试，若仍无法恢复不要循环刷新。平台吊销/强更/强制下线控制信号会由宿主接管并返回结构化错误（不透传普通 401 body），按提示处理即可。
 4. **scope 未授权**：`SCOPE_NOT_GRANTED` → 针对 `details.scope` 显示未授权说明，其它面板照常工作；不要伪造数据或改用其他途径绕过。
 5. **限流**：宿主 `RATE_LIMITED` 用 `retryAfter`（秒）倒计时并延后自动刷新；上游 429 只拿到 `status: 429`，`Retry-After` 头不会透传，请采用固定/指数退避（官方样例兜底 30 秒），不要立即自动重试。任何失败请求都不要做“失败即立刻重试”的循环。
 6. **可降级**：`UPSTREAM_ERROR`（`TIMEOUT`、`NETWORK`、`TOKEN_UNAVAILABLE`…）与上游 5xx 显示可重试错误；ESI 的 `stale: true` 是降级缓存，应明确标注“降级缓存/取数时间”，不要冒充实时数据。
@@ -743,8 +753,9 @@ function describeBridgeError(raw) {
     case "CAPABILITY_NOT_DECLARED": return "当前插件未声明所需能力（" + (e.details.capability || reason) + "）";
     case "SCOPE_NOT_GRANTED": return "未授权平台范围：" + (e.details.scope || "未知");
     case "TOKEN_EXPIRED": return "需要登录";
+    case "SESSION_CHANGED": return "会话已变更，请重新打开面板";
     case "RATE_LIMITED": return "调用过于频繁，请 " + (e.retryAfter || 1) + " 秒后重试";
-    case "HOTKEY_CONFLICT": return "热键冲突";
+    case "HOTKEY_CONFLICT": return reason === "PTT_CONFLICT" ? "与语音 PTT 快捷键冲突" : "热键冲突";
     case "PERMISSION_DENIED": return "宿主拒绝了本次调用（" + reason + "）";
     case "NOT_IMPLEMENTED": return "当前客户端版本不支持该能力";
     default: return (e.message || e.code) + (reason ? "（" + reason + "）" : "");
@@ -760,15 +771,15 @@ function describeBridgeError(raw) {
 - **`hotkey`**：manifest `hotkeys` 不会自动注册；触发只发按下事件、没有抬起事件，payload 只有 `{ pluginId, hotkeyId, chord }`；多实例重复注册会重复触发；用户改绑/禁用/冲突只能由用户在宿主设置中处理；注册全局热键不保证按键不会被前台窗口同时收到，不要把它当作唯一的输入方式。
 - **`notify`**：无图标、无点击回调、无发送结果回调（只知是否已交给系统后端）；用户关闭通知时静默跳过；实际展示依赖操作系统通知设置。
 - **`events`**：只覆盖 4 个本地主题；频道/成员事件有约 250 ms 节流合并，可能跳过中间状态；不提供历史回放；`getContext()` 是唯一快照来源；无订阅状态查询接口（`subscribe`/`unsubscribe` 返回值给出当前主题列表）。
-- **`surface`**：侧栏由宿主管理（同层 iframe，单实例），`surface.open/focus/close` 对侧栏只是向宿主 UI 发出显示/隐藏请求；`window`/`overlay` 才由插件控制显示。`close` 只隐藏；`overlay` 不抢焦点；不能从桥读取当前 overlay 交互模式；没有设置 bounds/pinned/mode 的 API；不同版本或未声明驻留区会失败；单插件 16、全应用 48 实例上限。
-- **`fs`/`kv`**：仅插件私有存储，无跨设备同步；KV 无配额、明文；`fs` 单次读写 64 MiB 是传输上限而非总配额；不跟随符号链接；没有 rename/copy/stat。
+- **`surface`**：侧栏由宿主管理（`sandbox="allow-scripts"` opaque origin iframe，单实例），`surface.open/focus/close` 对侧栏只是向宿主 UI 发出显示/隐藏请求；`window`/`overlay` 才由插件控制显示。`close` 只隐藏（真销毁在客户端详情「窗口与浮层」控制区）；`overlay` 不抢焦点；不能从桥读取当前 overlay 交互模式（用户可在 `userSwitchable: true` 时于「窗口与浮层」切换）；没有设置 bounds/pinned/mode 或 destroy 的桥 API；不同版本或未声明驻留区会失败；单插件 16、全应用 48 实例上限。
+- **`fs`/`kv`**：仅插件私有存储，无跨设备同步；KV 无配额、明文；`fs` 单次读写 64 MiB 是传输上限而非总配额；不跟随符号链接；没有 rename/copy/stat。侧栏沙箱不支持浏览器 Web Storage/IndexedDB。
 - **`dialog`**：系统对话框需要用户操作；返回文件内容会占用内存；`accept` 只是过滤器；不返回路径；没有写回/保存对话框 API。
 - **`audio`**：每插件单实例、仅本地 WAV/MP3/OGG、无结束事件、无音量/设备控制；播放失败需自行降级。
-- **兼容性**：以当前正式客户端为准；旧客户端可能缺少 `kv.onChange`、`events.*`、`surface.*` 或部分能力。始终做 `typeof` 检测并处理 `NOT_IMPLEMENTED`；升级客户端后能力可能增加，但不要依赖未写入本页的字段/行为。文档最后核对日期为 2026-12-27；如实际表现与文档不一致，以实际客户端版本为准并欢迎反馈。
+- **兼容性**：以当前正式客户端为准；旧客户端可能缺少 `kv.onChange`、`events.*`、`surface.*` 或部分能力。始终做 `typeof` 检测并处理 `NOT_IMPLEMENTED`；升级客户端后能力可能增加，但不要依赖未写入本页的字段/行为。文档最后核对日期为 2027-01-02；如实际表现与文档不一致，以实际客户端版本为准并欢迎反馈。
 
 ## 核对来源
 
-- 本文档依据当前正式 YBBubble 客户端的公开行为与官方样例核对；官方样例（可运行参考）：`sample-sidebar-api`、`sample-capabilities`、`sample-overlay-voice`、`sample-data-panel` 的 README 与 `ui/core.js`（真实调用方式、错误映射、限额与降级）；样例导览见 [官方样例导览](../guide/samples.md)。
-- 平台只读接口以平台 OpenAPI **1.40.0** 为准，详见 [平台只读 API](platform-api.md)。
+- 本文档依据当前正式 YBBubble 客户端的公开行为与官方样例核对；官方样例（可运行参考）：`sample-sidebar-api`、`sample-capabilities`、`sample-overlay-voice`（v1.1.0 含侧栏控制面板）、`sample-data-panel` 的 README 与 `ui/core.js`（真实调用方式、错误映射、限额与降级）；样例导览见 [官方样例导览](../guide/samples.md)。预构建样例 ZIP 可在 [GitHub Releases](https://github.com/3v-tech/ybbubble-plugin-sample/releases) 下载。
+- 平台只读接口以平台 OpenAPI **1.49.0** 为准，详见 [平台只读 API](platform-api.md)。
 - 相关规则：`manifest.json` 中的 `capabilities`、`platformScopes`、`events`、`hotkeys`、`surfaces`、`origins` 与 CSP 见 [manifest.json 参考](../guide/manifest.md)、[权限、安全与沙箱](../guide/permissions-and-security.md)、[界面与驻留区](../guide/surfaces-and-ui.md)。
 - 接口与行为会随客户端/平台版本演进；如实际表现与文档不一致，以当前正式客户端/平台为准并欢迎反馈。

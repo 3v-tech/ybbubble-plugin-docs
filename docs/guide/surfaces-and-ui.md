@@ -2,9 +2,9 @@
 
 > 插件界面出现在哪里、怎么被打开、每个驻留区多大、如何随主题与尺寸自适应，以及侧栏 iframe / 独立窗口 / 置顶浮层的生命周期与常见坑。
 >
-> **适用版本**：插件 API 1.0（`apiVersion: "1.0"`）· **最后核对**：2026-12-27
+> **适用版本**：插件 API 1.0（`apiVersion: "1.0"`）· **最后核对**：2027-01-02
 
-一个插件**只有一个页面入口** `manifest.entry`（例如 `ui/index.html`），但可以在 manifest 的 `surfaces` 里声明多个驻留区：`sidebar`（右侧栏）、`window`（独立窗口）、`overlay`（置顶浮层）。宿主把**同一个 `entry`** 加载到每个驻留区实例里；页面通过 `await host.getContext()` 返回的 `surface` / `instanceId` 判断自己当前在哪里，再渲染对应视图。
+一个插件**只有一个顶层页面入口** `manifest.entry`（例如 `ui/index.html`），但可以在 manifest 的 `surfaces` 里声明多个驻留区：`sidebar`（右侧栏，支持多个不同 `id`）、`window`（独立窗口）、`overlay`（置顶浮层）。宿主把**同一个 `entry`** 加载到每个驻留区实例里；页面通过 `await host.getContext()` 返回的 `surface` / `instanceId` / `surfaceId`（当前 surface 在 manifest 中的声明 `id`）判断自己当前在哪里，再渲染对应视图。
 
 另有「**插件页**」：它是宿主自己的管理页面（已安装 / 插件市场 / 全局设置），**不是**插件驻留区，也不由 manifest 声明。两者不要混淆。
 
@@ -16,14 +16,14 @@
 |---|---|---|---|---|
 | **右侧栏 `sidebar`** | `surfaces.sidebar[]`；至少声明一项 | 点击右侧 rail 中的插件图标（只有已启用且声明了 `sidebar` 的插件才会出现）；右键/`Shift+F10` 菜单还有「固定到顶部 / 取消固定」「弹出独立窗口」「在插件页查看」「关闭标签页（已打开时）」 | 主窗口右侧内容列内的同层沙箱 iframe，宽度随窗口变化、高度撑满右栏；页面内部纵向滚动 | 单实例，`instanceId` 恒为 `"default"` |
 | **独立窗口 `window`** | `surfaces.window[]` | ① rail 图标右键菜单「弹出独立窗口」（打开 `window[0]`）；② 插件自己的界面调用 `host.surface.open({ type: "window", id: "..." })` | 系统窗口（标题栏、任务栏、可缩放、最小化）；默认 **560×720**，最小 **320×240**；位置/尺寸持久化 | `multiOpen: true` 可多开；实例 ID 为 `"1"`、`"2"`… 或显式传入 |
-| **置顶浮层 `overlay`** | `surfaces.overlay[]` | **只能由插件自己调用** `host.surface.open({ type: "overlay", id: "..." })` 打开；当前客户端主界面没有浮层管理面板 | 无边框、无阴影、不占任务栏/Alt-Tab、始终置顶、不抢焦点；默认 **320×180**，最小 **120×64**，不可缩放 | `multiOpen: true` 可多开；实例 ID 同上 |
+| **置顶浮层 `overlay`** | `surfaces.overlay[]` | ① 插件页面调用 `host.surface.open({ type: "overlay", id: "..." })`（如插件侧栏控制面板的按钮）；② 客户端「插件 → 已安装 → 该插件 → **窗口与浮层**」控制区手动打开 | 无边框、无阴影、不占任务栏/Alt-Tab、始终置顶、不抢焦点；默认 **320×180**，最小 **120×64**，不可缩放 | `multiOpen: true` 可多开；实例 ID 同上 |
 | **插件页** | ❌ 不是 surface | 点击右侧 rail 底部的拼图图标「插件」 | 宿主的右栏页面（占据右侧内容列）；顶级标签「已安装 / 插件市场 / 全局设置」；用于安装、启用/停用、卸载、安装本地插件、管理通知与热键 | 不属于插件 |
 
 几个直接结论：
 
-- **`entry` 是唯一页面入口**：不能为 `sidebar` 和 `overlay` 指定不同的 HTML 文件；要按驻留区呈现不同界面，就在页面里读 `getContext().surface` 切换视图或加 CSS 类。
-- **只有声明了 `sidebar` 的已启用插件才出现在 rail**。如果只声明了 `window` 或 `overlay`，用户在主界面没有可点击的入口。**推荐**：至少声明一个 `sidebar` 作为入口，在侧栏里放「打开窗口 / 打开浮层」按钮；`window` 也可以借助 rail 右键菜单打开（仅限第一个 window 声明）。
-- **没有独立的「窗口与浮层管理」面板**：当前主界面不挂载 surface 管理 UI。`overlay` 的 `interaction` 默认值就是实际生效的模式（`userSwitchable` 目前没有对应的主界面切换入口）；`window` 的置顶/位置由宿主状态管理，插件不能通过桥设置。
+- **`entry` 是唯一顶层页面入口**：`SidebarSurface` 只有 `id`/`title`（没有 `entry` 字段），`window`/`overlay` 也没有独立 `entry` 字段，不能直接在 manifest 给不同驻留区指定不同 HTML 文件。要按驻留区呈现不同界面，可在页面里读 `getContext().surface` 与 `getContext().surfaceId` 切换视图/CSS 类，或在入口用外部同步脚本在侧栏 iframe（`window.self !== window.top`）下跳转到同包 `ui/` 内的另一个 HTML（官方新版 `sample-overlay-voice` 即此做法：`ui/entry.js` 把侧栏分流到 `ui/control.html`，原生浮层留在 `ui/index.html`）。
+- **只有声明了 `sidebar` 的已启用插件才出现在 rail**。只声明 `window` 或 `overlay` 的插件，用户现在还可以通过「插件 → 已安装 → 该插件 → **窗口与浮层**」控制区手动打开/恢复实例；同时**仍推荐**声明一个 `sidebar` 作为日常入口，在侧栏放「打开窗口 / 打开浮层」按钮（`window` 也可借助 rail 右键菜单打开第一个声明）。
+- **「窗口与浮层」官方控制入口在插件详情里**：旧的顶层「窗口与浮层」标签与大型 `SurfaceManagerPanel` 页面不挂载，但当前客户端在**插件详情/已安装详情**中提供精简的 **「窗口与浮层」控制区**：列出该插件声明的 `window`/`overlay` 与存活实例（即使实例还没创建也可点「打开」），支持打开/显示聚焦（`open`/`focus`）、隐藏（`close`）、**销毁**（`plugins_surface_destroy`，真销毁 WebView 并持久化 `visible=false`，区别于只隐藏的 `close`）、置顶开关、重置位置，以及 Overlay **鼠标穿透 ↔ 可交互**模式切换（需 manifest 声明 `userSwitchable: true`；`false` 时锁定为 `interaction.default`）。插件桥 `surface.*` 本身仍只有 `open / focus / close / setUnread`，不能在插件 JS 里调切换模式、置顶或重置位置的方法。
 - **插件页不是给插件注入用的**：你不能在插件页里渲染自定义内容，也不能在 manifest 里声明「插件页」；它只展示宿主管理的安装/市场/设置内容。
 
 ### 当前客户端从哪里操作
@@ -40,7 +40,7 @@
 ```
 
 - 「弹出独立窗口」只打开 manifest 中**第一个** `window` 声明；其它 window 声明需要插件在页面里用 `host.surface.open({ type: "window", id: "..." })` 打开。
-- sidebar 同理：rail 打开的是**第一个** `sidebar` 声明；建议只声明一个 `sidebar`（例如 `id: "main"`），不要用多个 sidebar 项做导航。
+- sidebar 支持声明多个不同 `id` 的项（同一 `sidebar` kind 内 `id` 唯一）。rail 默认入口对应第一个 `sidebar` 声明；通过 `host.surface.open({ type: "sidebar", id: "<声明 id>" })` 或带 `surfaceId` 的宿主侧栏打开请求打开时，客户端会按指定 `surfaceId` 渲染对应侧栏（未指定时回退第一个）。由于都加载同一个 `entry`，页面需按 `getContext().surfaceId` 渲染对应面板。
 - 插件被停用/卸载/覆盖安装后，它的窗口与浮层会被关闭、实例被释放；重新启用后需要用户重新打开（或再次由页面调用 `surface.open`）。
 
 ## 侧栏 `sidebar`：同层沙箱 iframe
@@ -66,18 +66,18 @@
 
 侧栏页面由宿主从已安装插件包内的 `ui/**` 加载，资源地址由宿主内部生成、随当前驻留区实例生命周期有效；不要缓存、拼装或依赖具体地址。关键事实：
 
-- `<iframe sandbox="allow-scripts allow-same-origin">`：允许脚本执行；与它自己的 `ui/**` 资源同源，所以相对路径的 CSS/JS/图片/音频等通过标签加载的静态资源正常。但 `fetch`/XHR 受 `connect-src` 限制：默认 `'none'` 时**连包内相对路径的 `./data.json` 也会被 CSP 拦截**；声明了 `origins` 时也只放行那些 HTTPS origin（不含 `'self'`）。静态数据请用 JS 模块/脚本变量提供，平台数据走 `host.platform.request`。另外，该 sandbox 不含 `allow-forms`，`<form>` 提交会被禁用；保存/提交类交互请用普通按钮 `click`（见[保存/提交类交互](troubleshooting.md#form-submit)）。
-- **与宿主主窗口不同源**：不能读取 `window.parent` / `window.top` 的 DOM，也不能访问宿主内部接口或对象；`parent.document`、`top.location` 之类访问会抛跨域错误或被沙箱阻止。
-- **只通过注入的 `window.ybbubbleHost` 调用宿主能力**。侧栏里不需要、也不应该自己写 `postMessage` 或 `fetch` 到宿主；桥脚本已经处理好与主窗口的通信。
+- `<iframe sandbox="allow-scripts">`（**不含 `allow-same-origin`**）：允许脚本执行，文档处于 **opaque origin**。相对路径的 CSS/JS/图片/音频等通过 `<link>`/`<script src>`/标签加载的静态资源正常（宿主已把 CSP 响应头与 HTML CSP meta 中的 `'self'` 补全为 `'self' http://ybplugin.localhost`）。`fetch`/XHR 受 `connect-src` 限制：默认 `'none'` 时**连包内相对路径的 `./data.json` 也会被 CSP 拦截**；声明了 `origins` 时也只放行那些 HTTPS origin。静态数据请用 JS 模块/脚本变量提供，平台数据走 `host.platform.request`。另外，该 sandbox 不含 `allow-forms` 和 `allow-modals`，`<form>` 提交与 `alert/confirm/prompt` 不可用；保存请用普通按钮 `click`（见[保存/提交类交互](troubleshooting.md#form-submit)）。
+- **与宿主主窗口及其它插件 iframe 都互相隔离**：opaque origin 下不能读取 `window.parent` / `window.top` 的 DOM，也不能读取其他插件 iframe 的 DOM 或调用对方的 `window.ybbubbleHost`；`parent.document` 之类访问会抛跨域错误。每个 iframe 的桥调用由 `event.source` 窗口身份与当前实例 token 校验。
+- **只通过注入的 `window.ybbubbleHost` 调用宿主能力**。侧栏里不需要、也不应该自己写 `postMessage` 或 `fetch` 到宿主；桥脚本已经处理好与主窗口的通信（`targetOrigin` 由宿主桥按 opaque origin 处理，插件不要干预）。
 - **不能嵌套页面**：`frame-src 'none'` 禁止 `<iframe>`/`<frame>`；不能 `window.open`/`target="_blank"`（沙箱与导航允许列表都会阻止）；外链用 `host.openExternal`（需 `external.open`）。
-- **不要导航走**：将 `location.href` 指向外部页面不会得到宿主桥，也不是受支持的用法。
+- **不要导航走**：将 `location.href` 指向外部页面不会得到宿主桥，也不是受支持的用法（包内页面跳转如入口分流到 `./control.html` 则会重新加载桥脚本）。
 - **页面由宿主专属的插件资源来源提供**，只服务当前插件当前版本的 `ui/**`；不能借 URL 读取其他插件或 `manifest.json`、`logic/`、越界路径。
-- **所有插件的 UI 共用同一个插件资源来源**，因此 `localStorage`、`sessionStorage`、IndexedDB **在不同插件之间共享**，且不保证持久/不被清理。把它们仅当临时 UI 缓存（key 加插件前缀）；**偏好与私有数据一律走 `host.kv` / `host.fs`**（按插件 + 当前用户隔离，原子写、重启保留）。不要用 `document.cookie`。
-- **侧栏切走就会被卸载**：点击「文字聊天」、设置、插件页，或切换到别的插件图标时，当前侧栏 iframe 会被卸载；再切回来是**重新加载**页面。所以不要把重要状态只放在内存里——保存到 `host.kv`（或 `host.fs`），启动时读回。`window`/`overlay` 不同：关闭只是隐藏，页面仍存活（见下文）。
+- **浏览器 Web Storage / IndexedDB 在侧栏不可用**：opaque origin 下 `localStorage`、`sessionStorage` 与 IndexedDB 被浏览器禁用，访问会抛 `SecurityError`，`document.cookie` 也不可用。**偏好与私有数据一律走 `host.kv` / `host.fs`**（`kv` 按「插件 + 当前用户」隔离、原子写、重启保留，`onChange` 可跨实例同步；原生 window/overlay 也建议统一用 `kv.*` 保持一致）。
+- **切聊天/折叠右栏只隐藏，关标签/切插件才释放**：点击「文字聊天」、设置、插件主页或折叠右栏（极简模式）时，宿主用 CSS 隐藏当前侧栏 iframe，**不销毁、不重载**：页面 JS 内存状态、定时器与订阅保持存活，切回来立即恢复。显式「关闭标签页」或切换为另一个插件 tab 时才会卸载关闭侧栏；若卸载后该插件**无其它存活 surface**，宿主同时释放其热键与音频。`window`/`overlay` 的关闭同样只是隐藏（见下文）。
 
 ### 侧栏里可以做什么
 
-- 读 `host.getContext()` 显示当前上下文（`surface: "sidebar"`, `instanceId: "default"`）。
+- 读 `host.getContext()` 显示当前上下文（`surface: "sidebar"`、`instanceId: "default"`、`surfaceId` 为当前 sidebar 声明 `id`）。
 - 用 `host.platform.request` 读平台只读数据；用 `host.kv`/`host.fs` 存偏好；用 `host.notify.send` 发通知等（都需要对应声明与授权）。
 - 调用 `host.surface.open({ type: "window", id: "..." })` 打开自己声明的独立窗口，或 `host.surface.open({ type: "overlay", id: "..." })` 打开浮层；`host.surface.close({ type: "sidebar" })` 请求宿主 UI 关闭侧栏。
 - 用 `host.surface.setUnread(count)`（0–9999 的整数）设置**当前驻留区自身**的未读计数：在侧栏里调用会更新 rail 图标上的未读角标（0 不显示，>99 显示 `99+`）。只能设自己的，不能设别的插件或别的实例。
@@ -85,15 +85,15 @@
 
 ## 独立窗口 `window`
 
-- **形态**：由宿主创建的系统窗口——有标题栏、出现在任务栏与 Alt-Tab、可缩放、可最小化；`title` 来自 manifest 的 `surfaces.window[].title`（缺省回退插件 `name`）。默认 560×720 逻辑像素，最小 320×240；首次打开在主屏工作区居中；位置/尺寸由宿主持久化，重启后恢复可见实例。
+- **形态**：由宿主创建的系统窗口——有标题栏、出现在任务栏与 Alt-Tab、可缩放、可最小化；`title` 来自 manifest 的 `surfaces.window[].title`（缺省回退插件 `name`）。默认 560×720 逻辑像素，最小 320×240；首次打开在主屏工作区居中；位置/尺寸由宿主持久化；重启后于**登录认证完成后**恢复此前可见实例（登录页不提前弹出）。
 - **打开**：
     - rail 图标右键菜单「弹出独立窗口」→ 打开 `surfaces.window[0]`；
     - 插件页面调用 `host.surface.open({ type: "window", id: "main" })`；
     - 显式传 `instanceId` 可复用已有实例或指定新 ID（1–32 位 `[A-Za-z0-9._-]`，不含 `..`）。
 - **多开**：`multiOpen: true` 时，省略 `instanceId` 会依次分配最小未占用的正整数（`"1"`、`"2"`…）；显式传入已存在的 `instanceId` 会复用并聚焦，不存在的则新建。`multiOpen: false`（默认）时只有一个实例；已有实例时再传不同的 `instanceId` 会得到 `INVALID_ARGUMENT`（`details.reason: "MULTI_OPEN_DISABLED"`），不传则复用原实例。`multiOpen: false` 首次打开且未传 `instanceId` 时实例 ID 是 `"default"`。
-- **打开 = 显示并聚焦**：`surface.open` / `surface.focus` 对 `window` 会取消最小化、显示并聚焦；`window` 默认不置顶（置顶是宿主持久化状态，不是 manifest 字段；当前主界面没有单独的管理面板，不要依赖用户手动设置）。
+- **打开 = 显示并聚焦**：`surface.open` / `surface.focus` 对 `window` 会取消最小化、显示并聚焦；`window` 默认不置顶（置顶是宿主持久化状态，不是 manifest 字段；用户可在详情「窗口与浮层」控制区切换置顶与重置位置，也可手动打开未创建的实例）。`multiOpen=false` 时重复「打开」优先复用并聚焦已有实例；「窗口与浮层」控制区的「销毁」会真正销毁 WebView 并注销桥，与「隐藏」区分。
 - **关闭 = 隐藏，不是销毁**：点窗口的 × / Alt+F4 只是隐藏实例；窗口不销毁、插件不停、页面脚本继续存活（内存状态、定时器、KV 订阅、事件订阅、热键 handler 都还在）。再次 `surface.open`（同一 `instanceId`）或 `surface.focus` 会复用原实例与原页面状态。
-- **重启恢复**：重启客户端后，上次可见的 window 实例会被恢复；隐藏的实例不自动恢复（但 KV 已持久化的状态会保留，重新打开时页面读回）。
+- **重启与登出恢复**：重启客户端后，宿主等收到已认证登录事件后才恢复上次可见的 window 实例（隐藏或已销毁的实例不自动恢复，KV 已持久化状态会保留）。登出、切换账号、会话被强制下线时，宿主立即销毁原生 window WebView、持久化 `visible=false` 并清理热键/音频与桥上下文，不会在下一个账号登录后自动弹出旧账号浮层。
 - **多实例数据**：每个实例独立加载同一 `entry`、各自有 DOM 与内存状态；同一插件、同一用户共享 KV 命名空间，因此通过 `host.kv` + `kv.onChange` 同步（写入方自身不收到 `onChange`，要自己更新 UI）。`getContext().surface === "window"`，`instanceId` 用来区分实例。
 - **滚动**：与侧栏一样，页面自己纵向滚动；内容超出窗口时不要让底部操作栏被裁掉。
 - **失败场景**：未声明该 surface → `PERMISSION_DENIED` / `details.reason: "SURFACE_NOT_DECLARED"`；插件已停用 → `PLUGIN_DISABLED`；版本已变化 → `PLUGIN_VERSION_CHANGED`（需重新打开界面）；实例达到上限（单插件 16、全应用 48）→ `SURFACE_LIMIT_REACHED`。
@@ -106,14 +106,15 @@
     - 需要支持该字段的客户端版本。旧客户端会忽略该字段，仍按不透明窗口渲染；页面里的透明背景会露出 WebView 默认底色，因此如要兼容旧客户端请自行保证不透明底下的可读性（当前没有读取"是否透明"的桥 API）。
     - 透明只改变视觉合成：仍无边框、无系统阴影、始终置顶、不抢焦点；`interaction.default` 的 `click-through`（鼠标穿透、不可聚焦）与 `interactive`（点击后可聚焦）语义不变。透明不等于“可点击”，可点击也不等于“打开时抢焦点”。
     - 仅 `overlay` 支持；写在 `window`/`sidebar` 上按未知字段忽略。不能把 `alwaysOnTop` / `transparent` 当安全边界；独占全屏程序、系统安全桌面等特殊层级不在保证范围内；`visible_on_all_workspaces(false)`（当前虚拟桌面可见）。
-- **打开**：只能由插件调用 `host.surface.open({ type: "overlay", id: "hud" })`。当前客户端主界面**没有**浮层管理面板或手动开关，所以**如果你只声明 `overlay`，用户没有入口能打开它**。推荐做法：同时声明 `sidebar`（或 `window`）作为入口，在入口页面放一个「打开浮层」按钮；或者在入口里由用户操作触发 `surface.open`。
+- **打开（三种公开途径）**：① 插件页面调用 `host.surface.open({ type: "overlay", id: "hud" })`（参数键必须是 `type`，不是 `kind`）；② 用户在客户端「插件 → 已安装 → 该插件 → **窗口与浮层**」控制区点击「打开」（即使还没创建实例也可打开）；③ 插件自带的侧栏控制面板按钮（如新版 `sample-overlay-voice` 的「打开 / 显示语音浮层」）。因此即使只声明 `overlay` 的旧插件，用户现在也能从详情「窗口与浮层」手动打开；仍推荐同时声明一个 `sidebar` 控制入口，在穿透模式下也能一键显示/隐藏。
 - **关闭**：`host.surface.close({ type: "overlay", id: "hud", instanceId: context.instanceId })` 只隐藏当前实例，不销毁页面、不停止插件、不删数据。因为 overlay 没有系统标题栏，若默认 `interactive`，你需要在浮层里放一个「关闭」按钮；若默认 `click-through`，鼠标点不到浮层，关闭只能从侧栏/窗口入口触发，或由入口页面里的热键 handler 调用 `host.surface.close({ type: "overlay", id: "hud" })` 把浮层隐藏（入口页面与浮层属于同一插件，可以操作本插件自己的实例）。
 - **多开**：`multiOpen: true` 时实例分配规则与 `window` 相同；每个实例独立页面、共享 KV。`multiOpen: false` 时再次 `open` 复用已有实例。
 - **交互模式**：
     - `interaction.default = "click-through"`（缺省）：锁定 + 鼠标穿透 + 不可聚焦。鼠标事件根本不会到达页面，页面里的按钮/表单「存在但点不到」。适合纯展示 HUD。
     - `interaction.default = "interactive"`：可交互、可聚焦，但**不主动抢焦点**（用户点击后才获得焦点）。适合需要点击按钮、滚动成员列表或输入设置的浮层。
-    - 页面**无法读取当前交互模式**（`getContext()` 不返回它，桥也没有读取/设置它的 API）。只能根据 `pointermove`/`pointerdown` 等输入事件做近似判断，且要默认按不可交互也能工作。`userSwitchable` 是声明字段，但当前主界面没有提供切换入口；**不要假设用户能切到 `interactive`**。如果核心操作依赖点击，请把 `default` 设为 `interactive`；若追求纯展示，用 `click-through` 并通过侧栏、热键或 KV 控制。
-- **置顶**：`alwaysOnTop` 字段是声明/预留，overlay 运行时恒为置顶；写 `false` 不会改变置顶，也不报错。
+    - 页面**无法读取当前交互模式**（`getContext()` 不返回它，桥也没有读取/设置它的 API）。只能根据 `pointermove`/`pointerdown` 等输入事件做近似判断，且要默认按不可交互也能工作。`userSwitchable: true` 时，用户可在详情「窗口与浮层」控制区切换「鼠标穿透 ↔ 可交互」（`userSwitchable: false` 时模式锁定为 `default`）。核心操作若依赖点击，可把 `default` 设为 `interactive`，或声明 `userSwitchable: true` 并引导用户在「窗口与浮层」切换；若追求纯展示，用 `click-through` 并通过侧栏、热键或 KV 控制。
+- **「窗口与浮层」控制区能做什么**：在插件详情中，用户可对该 overlay 执行打开/显示聚焦（`open`/`focus`）、隐藏（`close`）、销毁（真销毁 WebView、注销 Bridge 并持久化 `visible=false`，重启不再自动弹出）、置顶开关、重置位置与（`userSwitchable: true` 时）交互模式切换。`multiOpen=false` 时重复「打开」复用并聚焦已有实例；插件桥内没有对应的 `destroy`/`setMode`/`setPinned`/`setBounds` 方法。
+- **置顶**：`alwaysOnTop` 字段是声明/预留，overlay 运行时恒为置顶；写 `false` 不会改变默认置顶行为，也不报错（用户侧置顶控制见详情「窗口与浮层」面板实际开关）。
 - **焦点**：`surface.open` / `surface.focus` 对 overlay 只显示、不抢焦点；浮层不会从用户正在输入的地方抢走键盘。也正因如此，浮层内的 `keydown` 只有在用户点击（可交互模式）后才可靠；全局快捷键请用 `hotkey.global`。
 - **尺寸**：浮层默认较小（320×180）。把核心信息放在最上面；次要说明可省略/折叠；不要依赖悬停；`120×64` 时至少保留最关键的一行状态。不要设置固定高度大于视口；用紧凑的 CSS（见下文）。
 
@@ -123,7 +124,7 @@
 
 ```js
 const host = window.ybbubbleHost;
-const ctx = await host.getContext(); // { pluginId, version, surface, instanceId }
+const ctx = await host.getContext(); // { pluginId, version, surface, instanceId, surfaceId? }
 
 // 打开本插件已声明的驻留区；id 省略时取该类型第一个声明
 const overlayView = await host.surface.open({ type: "overlay", id: "hud" });
@@ -142,7 +143,8 @@ await host.surface.close({ type: "overlay", id: "hud", instanceId: ctx.instanceI
 await host.surface.setUnread(3);
 ```
 
-- `surface.*` 不需要 `capabilities` 声明；只能操作**本插件 manifest 已声明**的驻留区与当前版本的存活实例，不能操作其它插件，也不能设置 bounds/置顶/交互模式。
+- `surface.*` 不需要 `capabilities` 声明；只能操作**本插件 manifest 已声明**的驻留区与当前版本的存活实例，不能操作其它插件，也不能通过桥设置 bounds/置顶/交互模式/真销毁（这些交给用户在详情「窗口与浮层」控制区操作）。
+- `focus`/`close` 的选择器匹配到多个实例时会返回 `INVALID_ARGUMENT`（`SURFACE_SELECTOR_AMBIGUOUS`）：`multiOpen: true` 下建议显式带上 `instanceId`（或固定操作 `"1"`）以便准确定位单个实例。
 - 同名 `id` 同时用于 `sidebar` 与 `window` 时，`focus`/`close` 要显式带 `type`，否则仅给 `id` 会优先按 `sidebar` 解释。
 - 单插件最多 16 个存活实例、全应用最多 48 个 → `PERMISSION_DENIED` / `SURFACE_LIMIT_REACHED`。`multiOpen: false` 的二次不同实例 → `INVALID_ARGUMENT` / `MULTI_OPEN_DISABLED`。未声明 → `PERMISSION_DENIED` / `SURFACE_NOT_DECLARED`。找不到实例 → `NOT_FOUND` / `SURFACE_NOT_FOUND`。
 
@@ -614,10 +616,11 @@ html[data-surface="overlay"] .button {
 | 页面显示「未检测到插件宿主」 | 在普通浏览器里直接打开 `ui/index.html`；或客户端里访问的不是插件界面；或桥没注入（极少见） | 浏览器里是预期降级；在客户端里从 rail/窗口入口打开；不要绕过客户端直接访问内部资源地址 |
 | 侧栏里访问 `window.parent` 报错 / `parent.document` 为 null | 侧栏与宿主不同源，不能读取父页面 DOM | 不要访问 `parent`/`top`；所有宿主能力走 `window.ybbubbleHost` |
 | 点击 rail 图标没反应/没有图标 | 插件未启用；manifest 没声明 `sidebar`；插件只在 `window`/`overlay` 中声明；安装失败 | 到插件页确认状态与 `surfaces`；只有声明 `sidebar` 的已启用插件才进 rail；给浮层/窗口插件加一个 `sidebar` 入口 |
-| 浮层按钮点不到 / 页面收不到鼠标事件 | `interaction.default` 是 `click-through`（默认） | 需要点击就把 `default` 改为 `interactive` 并重新安装；或保留穿透，把控制放到侧栏/热键/KV |
-| 浮层抢了焦点 / 浮层不在最上层 | 实现与预期不符 | overlay 运行时恒置顶且不主动抢焦点；如果用户点击了 `interactive` 浮层，它获得焦点是正常行为；不要试图用页面脚本强行 `focus()` 抢焦点（也可能无效） |
-| 浮层/窗口关闭后状态丢了 | 关闭只是隐藏，页面应存活；但覆盖安装/停用/卸载会释放实例；侧栏切走会卸载 | 关键状态存 `host.kv`，启动时恢复；不要只依赖内存 |
-| 两个窗口数据不同步 | 用了 `localStorage`；或没订阅 `kv.onChange`；或期望写入方也收到回推 | 用 `host.kv`；每个实例调用 `onChange`；写入方自己更新本地 UI；检查 `payload.key` 与 `kind` |
+| 浮层按钮点不到 / 页面收不到鼠标事件 | `interaction.default` 是 `click-through`（默认），鼠标穿透 | 若声明了 `userSwitchable: true`，引导用户到详情「窗口与浮层」切换为「可交互」，或临时由插件控制页操作；也可把 `default` 改为 `interactive` 重新安装；否则把控制放到侧栏/热键/KV |
+| 浮层误打开后找不到了 / 想彻底关掉浮层 | overlay 无边框、穿透时无法点内部按钮 | 到「插件 → 已安装 → 该插件 → 窗口与浮层」执行显示/隐藏、销毁或重置位置；或在插件侧栏控制面板提供 `surface.open`/`close` 按钮 |
+| 浮层抢了焦点 / 浮层不在最上层 | 实现与预期不符 | overlay 运行时恒置顶且不主动抢焦点（`surface.focus` 对 overlay 也只是显示置前）；如果用户点击了 `interactive` 浮层，它获得焦点是正常行为；不要试图用页面脚本强行 `focus()` 抢焦点 |
+| 浮层/窗口关闭后状态丢了 | 关闭只是隐藏，页面应存活；但**销毁**、覆盖安装、停用、卸载或登出/切号会释放实例；侧栏关标签/切插件也会卸载 | 关键状态存 `host.kv`，启动时恢复；不要只依赖内存（登出/切号后旧页面桥调用报 `SESSION_CHANGED`） |
+| 两个窗口数据不同步 | 在侧栏调了 `localStorage`（抛 `SecurityError`）；或没订阅 `kv.onChange`；或期望写入方也收到回推 | 用 `host.kv`；每个实例调用 `onChange`；写入方自己更新本地 UI；检查 `payload.key` 与 `kind` |
 | 在侧栏与窗口之间读到的「偏好」不同 | 可能存到了不同 key/命名空间，或把 `surface` 当成用户；KV 按「插件 + 当前用户」隔离，同用户跨驻留区共享 | 统一 key；不要在 key 里拼 surface/instance；跨用户不共享是预期 |
 | 访问外部图片/接口失败 | `img-src`/`font-src`/`script-src` 不放行远程；`origins` 只影响 `connect-src` | 图片/字体/脚本随包本地提供；需要直连的 HTTPS 接口才声明 `origins`，并同步页面 CSP `meta` 的 `connect-src` |
 | 用 `fetch` 请求自己包内的 JSON 也失败 | CSP `connect-src 'none'` 同样限制 `fetch`（包括 `./data.json`）；`connect-src` 只接受 https origin 允许列表，不能放行自身源 | 把静态数据写成 `.js` 模块/`<script src>` 引入，或在构建时内联为 JS；不要依赖运行时 `fetch` 包内文件 |
@@ -626,5 +629,7 @@ html[data-surface="overlay"] .button {
 | 静态预览一切正常，装进客户端就白屏 | 静态预览走的是浏览器默认策略；客户端 CSP/iframe 限制更严，或用了 `fetch` 相对资源、内联脚本、远程字体 | 如客户端提供调试工具，看 Console 的 CSP/404；否则用静态预览与自建 mock 逐项排查；按本页与 [权限、安全与沙箱](permissions-and-security.md) 修正 |
 
 更多按错误码排查见 [错误码与排障](troubleshooting.md)。
+
+会话隔离与恢复补充：登出、切换账号或会话被强制下线时，宿主会销毁插件 window/overlay、使侧栏 iframe 桥失效并释放热键/音频；未及时销毁的旧页面再调桥会收到 `SESSION_CHANGED`（桥错误 `code`，停止操作并提示重新打开面板即可）。重启客户端后，window/overlay 在登录认证完成后恢复此前可见实例，侧栏由主界面 UI 状态恢复。
 
 相关页面：[manifest.json 参考](manifest.md) · [Host Bridge API](../reference/host-bridge.md) · [权限、安全与沙箱](permissions-and-security.md) · [本地开发与安装](local-development.md) · [构建、校验与测试](testing.md) · [5 分钟写出第一个插件](getting-started.md) · [官方样例导览](samples.md)
