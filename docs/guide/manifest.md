@@ -2,7 +2,7 @@
 
 > 插件包根目录 `manifest.json` 的完整字段参考：必填项、可选元数据、驻留区、能力与平台范围、事件、热键、外部 origin，以及枚举表与常见校验问题。
 >
-> **适用版本**：插件 API 1.0（`apiVersion: "1.0"`）· **最后核对**：2026-12-27
+> **适用版本**：插件 API 1.0（`apiVersion: "1.0"`）· **最后核对**：2027-01-02
 
 `manifest.json` 是插件唯一的声明文件，放在 ZIP 根目录。它告诉宿主：这个插件是谁、入口在哪、界面出现在哪些驻留区、需要哪些能力与平台只读范围、会订阅哪些事件、要注册哪些热键。**只声明你实际使用的东西**：所有非空的能力、平台范围与 origin 都会出现在安装预览的「权限」中，展示给用户确认。
 
@@ -14,7 +14,7 @@
 - **可选**：其余全部。省略的数组字段等价于空数组 `[]`；`icon` 缺省/`null` = 无自定义图标；`logic` 缺省/`null` = 纯 UI 插件。
 - 文件必须是严格 UTF-8（无 BOM）的合法 JSON、顶层为对象、无重复键、**不允许浮点数**（包括 `settings.schema` 里的数值）、整数在 ±(2^53−1) 内、无禁止的控制字符。可以带缩进；「严格」指的是解析规则，不是要求写成一行。
 - 未知字段：顶层与嵌套对象里的未知键会被忽略（不报错）；不要依赖未知字段，也不要塞入敏感数据。
-- 完整校验发生在**客户端安装时**（包校验 + manifest 语义校验）；官方团队上传时平台也会按公开规则校验，但**上架校验通过不代表客户端一定接受**：`surfaces` / `hotkeys` / `settings` 等深层结构以客户端安装校验为准，发布前务必在客户端本地安装验收。
+- 完整运行时门禁发生在**客户端安装时**（包校验 + manifest 语义校验）；平台服务端上传门禁也已对 manifest 深层字段（`surfaces` / `hotkeys` / `settings` / `notifications` / `logic` 等）与 ZIP 包结构（禁止顶层 `README.md` 等）做校验。**仍建议在提交上传前，先用正式客户端「本地安装」同一 ZIP 预验一次**，确保与目标客户端版本完全一致。
 
 一个能安装、但没有界面入口的最小 manifest（`entry` 指向的文件必须在包内）：
 
@@ -47,7 +47,7 @@
 | 字段 | 必填 | 类型 | 默认 | 约束 | 说明 |
 |---|---|---|---|---|---|
 | `schemaVersion` | 否 | string | 按当前 schema 解析 | 若提供必须为 `"1.0"` | manifest 结构版本标记；旧草案里的其他取值已作废 |
-| `minClientVersion` | 否 | string | 未声明 | SemVer 2.0.0，≤ 128 字符 | 声明最低客户端版本。**当前客户端只做格式校验，不以此阻断安装**；不要把它当作强制兼容门禁 |
+| `minClientVersion` | 否 | string | 未声明 | SemVer 2.0.0，≤ 128 字符 | 声明最低客户端版本。**安装与更新时会做 SemVer 强制比较**：当前客户端版本低于 `minClientVersion` 将拒绝安装/更新（预发布版本按 SemVer 优先级规则比较）；安装预览与错误提示会显示所需版本（形如「插件要求客户端版本 ≥ X，当前为 Y」） |
 | `description` | 否 | string | 未声明 | 字符串 | 简介；显示在本地安装预览与已安装详情中。建议简洁说明用途与数据范围 |
 | `author` | 否 | string | 未声明 | 字符串 | 作者展示名，**仅元数据**。本地安装预览/已安装详情在 `author` 为空时回退显示 `publisher.id`，否则显示「未声明」；**不作为官方市场发布者展示** |
 | `publisher` | 否 | object | 未声明 | 必须为对象 `{ "id": "非空字符串" }`；不支持字符串简写；未知键忽略 | 发布者标识，**仅元数据**，不代表认证。官方市场的发布者展示由 YBBubble 官方团队管理（默认「官方」，可按规则设置展示名）。不要用 `"official"` 暗示官方身份 |
@@ -72,7 +72,10 @@
 | `id` | 是 | string | — | 1–64 位安全标识符 `[A-Za-z0-9._-]`，首字符字母/数字，不含 `..`，不以 `.` 结尾；同一 `sidebar` 内唯一 | 驻留区 ID，例如 `main`；插件内不同 kind 可以同名 |
 | `title` | 否 | string | `""` | 字符串 | 驻留区标题（如 `账号与角色`）；缺省时宿主按插件 `name` 回退展示 |
 
-`sidebar` 为单实例（`instanceId` 恒为 `"default"`），没有 `multiOpen` 字段（写了也会被忽略）。当前客户端只有声明了 `sidebar` 的已启用插件才会在右侧 rail 出现图标。
+- **支持多 sidebar**：`surfaces.sidebar` 是数组，同一插件可声明多个不同 `id` 的 `sidebar` 项（同一 `sidebar` kind 内 `id` 不得重复；不同 kind 之间仍允许同名）。
+- **入口与区分方式**：`sidebar` 项本身**只有 `id` 与 `title` 两个声明字段**，没有独立的 `entry`、尺寸或 `multiOpen` 字段（写了按未知字段忽略）。所有 sidebar 实例与 window/overlay 一样加载顶层 `manifest.entry`（侧栏 `instanceId` 恒为 `"default"`）。页面通过 `await host.getContext()` 返回的 `surfaceId`（当前 surface 的声明 id）配合 `surface === "sidebar"` 区分并渲染不同侧栏面板。
+- 请求打开指定侧栏时可调用 `host.surface.open({ type: "sidebar", id: "<已声明 sidebar id>" })`，宿主会把对应 `surfaceId` 传给侧栏打开请求；未指定 `id` 或回退时取第一个 `sidebar` 声明。
+- 当前客户端只有声明了 `sidebar` 的已启用插件才会在右侧 rail 出现图标（默认入口对应第一个 `sidebar` 声明）。
 
 #### `surfaces.window[]`（独立窗口）
 
@@ -96,7 +99,7 @@
 | `defaultMonitor` | 否 | string | 未声明（主显示器） | 字符串，例如 `"primary"` 或宿主的显示器 key | 首选显示器；`"primary"` 或无法匹配时回退主显示器 |
 | `interaction` | 否 | object | 见下 | 若存在必须是对象 | overlay 交互模式声明 |
 | `interaction.default` | 否 | string | `"click-through"` | 仅 `"click-through"` 或 `"interactive"`；其他值会被拒绝 | 开发者默认交互模式。`click-through`：锁定 + 鼠标穿透（点击不到浮层）；`interactive`：可点击，但**仍不会主动抢键盘焦点**，由用户点击后获得焦点 |
-| `interaction.userSwitchable` | 否 | boolean | `false` | 布尔值 | 是否允许用户在宿主 UI 中切换交互模式。**当前客户端主界面没有窗口/浮层管理面板，不要假定用户一定能切换**；请把 `default` 设成你真正需要的模式 |
+| `interaction.userSwitchable` | 否 | boolean | `false` | 布尔值 | 是否允许用户在客户端插件详情的「窗口与浮层」控制区切换 Overlay「鼠标穿透 / 可交互」模式。设为 `true` 时用户可切换（宿主后端同样按此字段放行切换）；`false` 时模式锁定为 `interaction.default`，请把 `default` 设成你真正需要的默认模式 |
 
 overlay 默认 **320×180** 逻辑像素，最小 **120×64**；无边框、无阴影、不占任务栏/Alt-Tab、始终置顶；页面无法从桥读取当前交互模式。窗口**默认不透明**；声明 `transparent: true` 后窗口与 WebView 背景透明，效果取决于页面背景（见 [界面与驻留区 § 置顶浮层](surfaces-and-ui.md#overlay) 与 [FAQ](faq.md)）。`transparent` 只影响视觉合成，不改变点击穿透/焦点策略。详见 [界面与驻留区](surfaces-and-ui.md)。
 
@@ -115,7 +118,7 @@ overlay 默认 **320×180** 逻辑像素，最小 **120×64**；无边框、无�
 | `platformScopes` | 否 | string[] | `[]` | 取值见枚举表；不得重复；未知值或重复项会被拒绝 | 平台只读范围；经 `host.platform.request` 调用平台只读接口。安装时由用户授权，不可单独撤回；平台仍按当前用户真实权限鉴权 |
 | `events` | 否 | string[] | `[]` | 取值见枚举表；不得重复；未知值或重复项会被拒绝 | 要订阅的本地事件主题；`events.subscribe` 只能订阅这里声明过的 topic（未声明 → `CAPABILITY_NOT_DECLARED`，`details.reason: "EVENT_NOT_DECLARED"`） |
 | `origins` | 否 | string[] | `[]` | 最多 8 条；单条 ≤ 200 字符；必须是精确、小写、无端口的 `https://<host>` origin；不得重复；详见下文 | 允许页面 `fetch`/XHR/WebSocket/EventSource 直连的外部 HTTPS origin 列表；**只影响 CSP 的 `connect-src`**，不放行远程脚本/样式/图片/字体。不声明时 `connect-src 'none'` |
-| `hotkeys` | 否 | object[] | `[]` | 每项 `{ id, default?, purpose? }`；`id` 安全标识符 1–64 且唯一；`default` 非空 ≤ 64 字符无控制字符；`purpose` string | 全局热键声明（默认键与用途）。**不会自动注册**：需要在运行时调用 `host.hotkey.register({ id, default, purpose, handler })`，且 `capabilities` 含 `hotkey.global` |
+| `hotkeys` | 否 | object[] | `[]` | 每项 `{ id, default?, purpose? }`；`id` 安全标识符 1–64 且唯一；`default` 非空 ≤ 64 字符无控制字符；`purpose` string | 全局热键声明（默认键与用途）。**不会自动注册**：需要在运行时调用 `host.hotkey.register({ id, default, purpose, handler })`，且 `capabilities` 含 `hotkey.global`。热键在至少一个 surface 存活时有效；与客户端语音 PTT 键冲突会被拒绝（`HOTKEY_CONFLICT`，`details.reason: "PTT_CONFLICT"`） |
 | `notifications` | 否 | object | 未声明 | `enabled` 可选 boolean（默认 `false`）；`purpose` 可选 string | 通知使用说明（展示/声明用途）。是否真的能发还取决于 `capabilities` 含 `notify.send` 以及用户通知总开关、勿扰模式与单插件开关 |
 | `settings` | 否 | object | 未声明 | 任意 JSON 对象；内部不校验、不解释 | 插件自管设置的 schema 声明约定放在 `settings.schema`。**宿主不会自动渲染设置表单**；实际读写由插件经 `host.kv` 完成。`schema` 里的数值同样受「禁止浮点数」约束 |
 
@@ -173,7 +176,7 @@ overlay 默认 **320×180** 逻辑像素，最小 **120×64**；无边框、无�
 | `click-through`（默认） | 锁定 + 鼠标穿透、不可聚焦；鼠标事件不会送到页面，按钮「存在但点不到」 |
 | `interactive` | 可交互：不穿透、可聚焦；**不会主动抢焦点**，由用户点击后获得焦点 |
 
-`userSwitchable` 只是在 manifest 中声明「允许用户切换」；页面无法读取或设置当前交互模式（`getContext()` 不返回它）。要给用户可靠的操作入口，请把默认值选对，并保留不依赖点击的路径（例如从侧栏发起打开/关闭、用 KV 同步状态）。
+`userSwitchable: true` 时，用户可在客户端「插件 → 已安装 → 该插件 → **窗口与浮层**」控制区切换「鼠标穿透 / 可交互」模式（`userSwitchable` 为 `false` 时锁定为默认值）；插件**页面与桥仍然无法读取或设置当前交互模式**（`getContext()` 不返回它，`surface.*` 也没有切换模式的方法）。要给用户可靠的操作入口，请把默认值选对，并保留不依赖点击的路径（例如从侧栏发起打开/隐藏、用 KV 同步状态）。`overlay` 的 `multiOpen: true` 下若希望多次打开复用同一窗口，可显式传固定的 `instanceId`（如 `"1"`），否则每次省略 `instanceId` 会分配新实例。
 
 ## 完整合法示例
 
@@ -332,6 +335,7 @@ overlay 默认 **320×180** 逻辑像素，最小 **120×64**；无边框、无�
 | 提示 `apiVersion` 不支持 | `apiVersion` 不是 `"1.0"` | 改为字符串 `"1.0"` |
 | 提示 `schemaVersion` 不支持 | `schemaVersion` 存在但不是 `"1.0"` | 删除或改为 `"1.0"` |
 | 提示 `minClientVersion` 不合法 | 不是合法 SemVer 或过长 | 改为 SemVer 字符串，如 `"1.0.0"` |
+| 提示客户端版本过低 / 不满足最低客户端版本 | 当前客户端版本低于 manifest 的 `minClientVersion`（SemVer 强制比较） | 升级 YBBubble 客户端到 ≥ `minClientVersion` 后再安装/更新；或按兼容性下调该字段 |
 | 提示 `publisher` 不合法 | `publisher` 写成字符串 `"official"`、缺 `id`、`id` 为空/仅空白 | 改为对象 `{ "id": "example" }`，`id` 非空；不要把 `publisher` 当认证 |
 | 提示 `entry` 不合法 | `entry` 为空、含反斜杠/冒号/`?`/`#`/控制字符、以 `/` 开头或结尾、含空段/`.`/`..` | 写成 `ui/index.html` 这样的规范化相对路径 |
 | 提示入口不在 `ui/` 下 | `entry` 不在 `ui/` 下（如 `index.html`、`app/index.html`、`ui`） | 放到 `ui/` 下并写成 `ui/...` |

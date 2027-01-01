@@ -4,14 +4,14 @@
 >
 > 本页以 **React 19 + Vite 7 + TypeScript** 为例；官方样例 [`sample-react-sidebar`](https://github.com/3v-tech/ybbubble-plugin-sample/tree/main/sample-react-sidebar) 可直接构建、安装、对照学习。
 >
-> **适用版本**：插件 API 1.0 · **最后核对**：2026-12-28
+> **适用版本**：插件 API 1.0 · **最后核对**：2027-01-02
 
 ## 先给结论
 
 - **可以**在构建阶段使用 React、Vue、Svelte、TypeScript、npm 包与构建工具；最终产物符合[插件包结构](package-format.md)与[权限、安全与沙箱](permissions-and-security.md#sandbox-csp)即可。
 - **不能**依赖构建服务器、SSR、Node API、运行时 CDN/远程字体/远程脚本、Worker、`eval` / `new Function` 或内联脚本。
 - 入口固定是 `ui/index.html`；React 只是把根节点挂到页面里。宿主能力仍通过宿主注入的 `window.ybbubbleHost` 调用，React 不改变权限模型。
-- 推荐 **Vite**：配置少、产物默认是相对路径的外链脚本/样式；`base: './'` 是必须项（原因见下文）。
+- 推荐 **Vite**：配置少、产物默认是相对路径的外链脚本/样式；显式配置 `base: './'` 是最稳妥的最佳实践（宿主也已支持重写常见根相对 `/assets/...` 路径，原因见下文）。
 
 ## 官方样例：`sample-react-sidebar`
 
@@ -75,7 +75,7 @@ import react from "@vitejs/plugin-react";
 
 export default defineConfig({
   plugins: [react()],
-  // 必须：侧栏页面地址形如 /__iframe/<token>/ui/index.html，绝对 /assets/... 会 404
+  // 强烈建议保留：侧栏页面地址形如 /__iframe/<token>/ui/index.html，相对 ./assets 最稳
   base: "./",
   build: {
     outDir: "dist/ui",
@@ -90,7 +90,7 @@ export default defineConfig({
 
 要点：
 
-- **`base: './'` 是硬要求**。侧栏 iframe 的页面不是挂在域名根路径，而是类似 `http://ybplugin.localhost/__iframe/<token>/ui/index.html`；独立窗口/浮层则是 `http://ybplugin.localhost/ui/index.html`。Vite 默认 `base: '/'` 生成的 `/assets/index-xxx.js` 在这两种路径下都会 404。`base: './'` 会生成 `./assets/...`，JS 里引用的图片会使用 `new URL("...", import.meta.url)` 形式的相对解析，都能正确加载。
+- **始终显式配置 `base: './'`（双保险，最稳）**。侧栏 iframe 的页面地址类似 `http://ybplugin.localhost/__iframe/<token>/ui/index.html`；独立窗口/浮层则是 `http://ybplugin.localhost/ui/index.html`。新版宿主在 serve HTML 时会把根相对 `src="/assets/..."` / `href="/assets/..."`（以及 `/ui/...`）重写为相对路径，CSS 中常见 `url(/assets/...)` 也会重写，因此默认 `base: '/'` 的根相对资源现在已可加载；但显式 `base: './'` 直接产出 `./assets/...` 不依赖重写规则，在 iframe 与原生 WebView 中都最可靠。JS 里引用的图片使用 `new URL("...", import.meta.url)` 形式的相对解析，也能正确加载。
 - **`outDir: 'dist/ui'`**：让产物直接长成 `ui/index.html` + `ui/assets/**` + `ui/icon.svg`，打包脚本把 `dist/ui/**` 映射为 ZIP 内 `ui/**`。
 - **`sourcemap: false`**：不把 `.map` 带进插件包（包体积与信息暴露都更小）。
 - **不要开启 `build.manifest: true`**：Vite 会在输出目录生成隐藏的 `.vite/manifest.json`；插件包不应依赖隐藏文件，也不要把它打进去。
@@ -196,6 +196,8 @@ export interface HostContext {
   version: string;
   surface: string;
   instanceId: string;
+  /** 当前 surface 声明 id（新版客户端返回；旧客户端或未指定时可缺省/null）。 */
+  surfaceId?: string | null;
 }
 
 export interface HostKv {
@@ -280,7 +282,7 @@ export default function App() {
 - **先探测宿主再调用**：`getHost()` 返回 `undefined` 时显示降级提示并禁用依赖宿主的功能，不要抛错或伪造数据；浏览器静态预览也正是这种无宿主状态。
 - **`host.kv` 可能不完整**：用 `typeof kv.get === "function"` / `typeof kv.set === "function"` 判断；不要假设所有客户端版本都有 `kv.onChange` 等较新方法。
 - **自己维护「已保存 vs 草稿」**：保存成功后把草稿快照为 `saved`，用于决定按钮是否可点、是否显示「未保存」；保存失败保留草稿并给出可重试文案。
-- **持久化用 `host.kv`**：按「插件 + 当前账号」隔离；侧栏切走时页面会被卸载，重要状态不能只放 React state。**不要**用 `localStorage` / `sessionStorage` / `IndexedDB` 存业务数据（同源共享、不按账号隔离、卸载时不按插件数据清理）。
+- **持久化一律用 `host.kv`**：按「插件 + 当前账号」隔离。侧栏 iframe 是 `sandbox="allow-scripts"` 的 **opaque origin**（无 `allow-same-origin`），`localStorage` / `sessionStorage` / IndexedDB 在侧栏沙箱内**被浏览器禁用，访问抛 `SecurityError`**，不要用它们存任何数据（包括临时缓存）。切到聊天/设置或折叠右栏时侧栏只隐藏不销毁（React state 仍在），但显式关标签、切换到其它插件且无其它存活 surface、或登出/切号时 iframe 会被释放，重要状态仍需保存到 `host.kv`。
 - **错误展示**：只展示受控的短文案/错误码，不把原始错误对象或潜在敏感信息直接渲染进页面。
 - **禁止 `dangerouslySetInnerHTML` / `innerHTML`**：React 默认转义文本；来自平台、事件或用户输入的内容用 JSX 文本插值（等价于 `textContent`），不要拼 HTML。
 
@@ -339,12 +341,13 @@ python tools/check_static.py --zip dist/sample-react-sidebar.zip
 
 | 现象 | 原因 | 处理 |
 |---|---|---|
-| 侧栏打开空白 / 控制台 404 `assets/index-xxx.js` | Vite 用了默认 `base: '/'`，资源请求变成 `/assets/...` | 设置 `base: './'`，确认构建后 `index.html` 引用 `./assets/...` |
+| 侧栏打开空白 / 资源加载异常 | 资源路径不在 `ui/` 下、被 CSP 拦截或页面抛了 `SecurityError`（误用 `localStorage`）等 | 推荐设置 `base: './'`（宿主已支持重写常见 `/assets/...` 根相对引用，但 `./assets/...` 最稳），确认 `index.html` 引用与 `dist/ui` 文件存在且无内联脚本 |
 | 页面报 CSP violation（inline script / eval / 远程资源） | 使用了内联脚本、`eval` / `new Function`、CDN、远程字体或被注入内联启动脚本 | 用 Vite 生产构建；不要用 SSR 框架（如 Next.js）默认输出；把图片/字体打进包；检查构建产物 `index.html` 是否只有外链 `./assets/**` |
 | 点「保存」无反应或状态一直「未保存」 | 用了 `<form>` / `type="submit"` / `onSubmit`，被 `form-action 'none'` 与无 `allow-forms` 的 sandbox 拦截 | 改用 `<button type="button" onClick>` + 受控输入 + `host.kv.set`，参考 [保存/提交类交互](troubleshooting.md#form-submit) |
 | `fetch` / WebSocket / 本地 dev server 报错 | `connect-src` 默认 `'none'`；`vite dev` 的 HMR 与本地地址无法在客户端内使用 | 用 `npm run build` 产物重新安装迭代；平台数据走 `host.platform.request`；确需直连外部 HTTPS 才声明 `origins` 并同步 CSP `meta` |
 | 动态 `import()` 分块加载失败 | 分块路径按根路径生成或 `modulePreload` polyfill 回退到 `fetch` | 保持 `base: './'`；本样例关闭 `modulePreload.polyfill`（WebView2 原生支持 modulepreload）；确认分块在 `dist/ui/assets/**` 内 |
-| 切换侧栏后状态丢失 | 侧栏切走时 iframe 被卸载，页面重新加载 | 保存到 `host.kv`，启动时读回；不要只放 React state 或内存变量 |
+| 切换侧栏后状态丢失 | 切聊天/折叠右栏只是隐藏不会丢内存；显式关闭标签、切换到其它插件 tab 卸载或登出/切号释放才会丢页面内存 | 重要状态保存到 `host.kv` 并在启动时读回；`kv` 按账号隔离，登出/切号后旧桥调用报 `SESSION_CHANGED` 属正常清理 |
+| 打开页面报 `SecurityError` | 在侧栏调用了 `localStorage` / `sessionStorage` / IndexedDB | 侧栏为 opaque origin，浏览器禁用这些接口；全部改用 `host.kv` |
 | `alert()` / `confirm()` / `prompt()` 无效 | 侧栏 sandbox 不含 `allow-modals` | 改用页面内提示条、确认按钮或两段式确认 |
 | 浏览器预览正常、客户端里数据没保存 | 浏览器没有宿主，`host.kv` 调用被跳过/不可用 | 必须在客户端内验证；检查是否先判断了宿主、是否调用了 `host.kv.set`、是否被错误吞掉 |
 | ZIP 被客户端拒绝：顶层出现 `src/`、`package.json` 或 `node_modules/` | 直接把整个工程或 `dist/` 目录整体压缩 | 用样例的 `build_zip.py`：只收 `manifest.json` + `dist/ui/**` 并映射为 `ui/**` |

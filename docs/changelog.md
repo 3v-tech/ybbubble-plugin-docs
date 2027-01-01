@@ -2,7 +2,26 @@
 
 > 本页记录 YBBubble 插件开发文档与**公开插件契约口径**的变化：新增/调整了哪些规则、哪些旧机制不再适用、每页最后核对日期。它不是内部发布日志，也不包含平台内部实现、部署信息或验收数据。
 >
-> **适用版本**：插件 API 1.0 · 2026-12-28 核对（平台 OpenAPI 1.40.0）
+> **适用版本**：插件 API 1.0 · 2027-01-02 核对（平台 OpenAPI 1.49.0）
+
+## 2027-01-02 · 插件默认开放、opaque origin 沙箱、Overlay 管理与平台 OpenAPI 1.49.0
+
+本版按客户端「插件全员默认放开、本地未签名包开放、体检问题全修」落地行为与平台 OpenAPI **1.49.0** 全面对齐：
+
+- **插件总开关与安装开放**：
+  - 插件功能**默认开启**，所有普通用户可用插件市场安装官方认证包，也可安装本地未签名包（本地 ZIP / 远端 URL / 本机回环 `http://127.0.0.1:60731/plugins/install?url=...`），不静默安装，未签名标「未认证」并须勾选风险确认。安装后按声明授予 `platformScopes`（平台 API 仍按用户自身权限校验，无权限返回 403）。
+  - 全局「设置 → 启用插件功能」开关重启保持；环境变量 `YBBUBBLE_PLUGINS_ENABLED` 显式设置时强制覆盖有效值。关闭总开关释放全部 window/overlay、注销桥并释放热键/音频/订阅。
+  - 回环安装请求进入有界待确认队列（TTL 10 分钟、上限 16），支持冷启动挂载认领与登录页轻量提示、进入语音页自动打开确认框；会话重置清空未确认弹窗。
+  - 同步页面：[首页](index.md)、[常见问题 FAQ](guide/faq.md)、[本地开发与安装](guide/local-development.md)、[5 分钟写出第一个插件](guide/getting-started.md)、[发布与上下架](guide/publishing.md)、[权限、安全与沙箱](guide/permissions-and-security.md)。
+- **`minClientVersion` 改为强制门禁**：安装与更新按 SemVer 强制比较，低于 `minClientVersion` 拒绝安装/更新，预览与错误提示显示所需版本。旧说法「只做格式校验、不阻断安装」作废（见[manifest 参考](guide/manifest.md)、[发布与上下架](guide/publishing.md)、[FAQ](guide/faq.md)、[排障](guide/troubleshooting.md)）。
+- **iframe opaque origin 与 Web Storage 禁用**：侧栏 iframe 改为 `sandbox="allow-scripts"`（去掉 `allow-same-origin`），插件间 DOM 与桥隔离；侧栏内 `localStorage`/`sessionStorage`/IndexedDB 不可用（抛 `SecurityError`），持久化统一用 `host.kv.*`，原生 window/overlay 也推荐统一用 `kv.*`。宿主 CSP 把 `'self'` 补全为 `'self' http://ybplugin.localhost`（含 HTML CSP meta），并重写常见根相对 `/assets/...` 引用；仍推荐 `base: './'`。详见[权限、安全与沙箱](guide/permissions-and-security.md#sandbox-csp)、[界面与驻留区](guide/surfaces-and-ui.md)、[React/Vite 开发指南](guide/react-vite.md)。
+- **多 sidebar、`surfaceId` 与侧栏生命周期**：支持多个不同 `id` 的 `sidebar`（`SidebarSurface` 仍只有 `id`/`title`），页面用 `getContext()` / `ready()` 新增的可选 `surfaceId` 区分；切聊天/设置/折叠右栏只隐藏侧栏不销毁 iframe，关标签/切插件且无其它存活 surface 才释放。详见[manifest 参考](guide/manifest.md)、[界面与驻留区](guide/surfaces-and-ui.md)、[Host Bridge API](reference/host-bridge.md)。
+- **会话代次与热键/音频**：登出、切号、会话被替换/撤销/强制下线时递增会话代次，销毁 window/overlay、失效侧栏桥并释放热键/音频，旧代次桥调用返回新错误码 **`SESSION_CHANGED`**。window/overlay 改为**登录认证完成后**恢复可见实例，侧栏由主界面 UI 状态恢复。插件热键在至少一个 surface 存活时有效；与语音 PTT 冲突返回 `HOTKEY_CONFLICT` 且 `details.reason: "PTT_CONFLICT"`（PTT 侧反向同样拦截）。详见[Host Bridge API](reference/host-bridge.md)、[排障](guide/troubleshooting.md)、[构建、校验与测试](guide/testing.md)。
+- **Overlay/Window「窗口与浮层」控制区**：官方入口位于「插件 → 已安装 → 该插件 → **窗口与浮层**」详情控制区（旧顶层标签与大型 `SurfaceManagerPanel` 页面仍不挂载）：支持打开/显示/隐藏/销毁、置顶开关、重置位置，以及 `userSwitchable: true` 时的 Overlay「鼠标穿透 ↔ 可交互」切换；`surface.close` 对原生浮层确认为**只隐藏**。
+- **平台代理统一认证**：`platform.request` 走统一认证通道——普通过期 401 由宿主自动刷新重试并处理滑动续期；`AUTH_TOKEN_REVOKED`、强更、强制下线控制信号由宿主接管，桥收到结构化错误而非普通 401 body；未登录/凭证失效返回 `TOKEN_EXPIRED`（`NOT_AUTHENTICATED`）；换票临时故障返回 `UPSTREAM_ERROR`（`details.reason` 为 `TOKEN_UNAVAILABLE` / `TOKEN_NETWORK`），插件应指数退避重试而不误判退出登录。详见[平台只读 API](reference/platform-api.md) 与 [Host Bridge API](reference/host-bridge.md)。
+- **语音事件 `userId` 澄清**：成员项 `userId` 为语音协议层 Mumble `user_id`（十进制字符串，未注册用户 `null`），**不是平台 `user_id` 也不是 EVE `character_id`**，禁止拿去调 `/esi/characters/{id}`；成员展示名字段为 `displayName`（内部成员模型的源名称字段映射为桥 JSON 的 `displayName`）；`tier` 不在成员事件里推送。见[Host Bridge API](reference/host-bridge.md)。
+- **官方市场与平台 OpenAPI 1.49.0**：平台接口契约版本升至 **OpenAPI 1.49.0**。详情新增 `signing_keys`（保留 `signing_key` 为活跃公钥），新增 `GET /api/v1/plugins/signing-keys/{key_id}`，客户端按版本 `platform_key_id` 在 keyring 选公钥验签、找不到回退查询，支持密钥轮换不影响存量版本；`/api/v1/plugins/health` 增加 `signing_key_ready` 与 `using_default_signing_key`（生产强制显式非默认签名密钥，异常拒绝启动）。服务端上传门禁补齐 manifest 深层字段与 ZIP 结构（禁顶层 `README.md`）校验，仍建议上传前用正式客户端本地安装同一 ZIP 预验。`/me/permissions` 的 `channel_tiers` 注明当前返回 `[]`。详见[发布与上下架](guide/publishing.md#signing-keyring) 与[平台只读 API](reference/platform-api.md)。
+- **「检查更新」恢复与样例 Release**：「已安装」恢复「检查更新」按钮，登录后自动检查、订阅更新事件自动刷新。官方样例 GitHub Releases 提供预构建 5 个 ZIP 与 `sha256sums.txt`；`sample-overlay-voice` 升级 `1.1.0` 内置控制侧栏开箱一键打开 HUD。样例仓库校验脚本同步支持新 sidebar 规则。详见[官方样例导览](guide/samples.md)。
 
 ## 2026-12-28 · 新增透明 Overlay 窗口能力
 
@@ -30,13 +49,15 @@
 - **权限与安全**：[权限、安全与沙箱](guide/permissions-and-security.md)：能力/scope/事件/origins/热键声明、用户可见标签、安装授权、冻结 CSP、存储边界、隐私与作者安全清单。
 - **发布与样例**：[发布与上下架](guide/publishing.md)、[官方样例导览](guide/samples.md)、[错误码与排障](guide/troubleshooting.md)、[常见问题 FAQ](guide/faq.md)。
 
-### 当前契约摘要（2026-12-27）
+### 首版契约摘要（2026-12-27 历史快照，仅供演进对照）
+
+> 下表是首版发布时的历史记录：其中浏览器 `localStorage` 临时缓存、`minClientVersion` 仅声明、旧客户端界面等口径已被上方 **2027-01-02** 各小节取代，当前开发请以最新小节与对应参考页为准。
 
 | 主题 | 当前口径 |
 |---|---|
 | 插件形态 | **纯 UI**：静态 `ui/**`（HTML/CSS/JS/图片/音频）。`logic/**` 仅预留，当前不加载、不执行；不允许 `native/`、`server/` 或可执行文件。 |
 | manifest | `schemaVersion: "1.0"`、`apiVersion: "1.0"`；必填 `id`、`name`、`version`、`apiVersion`、`entry`；严格 JSON（UTF-8 无 BOM、无注释、无重复键、无浮点、整数不越界）；`version` 为 SemVer 2.0.0。 |
-| 插件 API | **1.0**；平台接口契约 **OpenAPI 1.40.0**；`minClientVersion` 可选（SemVer）。 |
+| 插件 API | **1.0**；平台接口契约 **OpenAPI 1.49.0**；`minClientVersion` 可选（SemVer）。 |
 | 系统能力（5） | `notify.send`、`hotkey.global`、`external.open`、`file.pickRead`、`audio.play`；未声明即被宿主拒绝。 |
 | 平台只读 scope（3） | `platform.me.read`、`platform.characters.read`、`platform.esi.read`；仅 9 条允许的只读目标；宿主校验声明+安装授权，平台仍按当前用户真实权限鉴权；不开放写接口。 |
 | 本地事件（4） | `voice.connection.changed`、`voice.channel.changed`、`voice.members.changed`、`client.lifecycle`；订阅须在 `events` 声明。 |
@@ -100,12 +121,19 @@
 - **确认步骤与窄窗口适配**：确认步骤不再渲染未认证警告，也没有任何警告/alert 框；未认证风险由选择步骤警告与确认步骤的勾选框承担，风险确认语义不变（仍必须勾选后才能安装）。确认步骤只保留标题、插件预览（名称 / 版本 / 发布者 / 简介 / 实际权限）、仅已安装同 ID 时的带版本号覆盖提示、勾选框与按钮（「取消」/「返回重新选择」/「我已知晓风险，继续安装」）。预览中的简介只显示一行，超出用省略号，完整内容可悬停查看（`title`）；确认步骤在 902×561 窄窗口下不再纵向溢出，标题与底部按钮完整可见。
 - 同步页面：[本地开发与安装](guide/local-development.md)、[5 分钟写出第一个插件](guide/getting-started.md)、[发布与上下架](guide/publishing.md)、[权限、安全与沙箱](guide/permissions-and-security.md)、[错误码与排障](guide/troubleshooting.md)、[构建、校验与测试](guide/testing.md)、[官方样例导览](guide/samples.md)、[插件包结构](guide/package-format.md)、[常见问题 FAQ](guide/faq.md)、[首页](index.md)。
 
-## 已废弃 / 不适用（截至 2026-12-27）
+## 已废弃 / 不适用（截至 2027-01-02）
 
 以下旧机制、旧说法或旧界面**不再适用**；旧资料（含早期草案、旧截图、旧 README 片段）如与本页冲突，以当前文档与正式客户端/平台实际行为为准。
 
 | 旧机制 / 旧说法 | 当前状态 | 说明与替代 |
 |---|---|---|
+| 插件默认关闭、只能靠 `YBBUBBLE_PLUGINS_ENABLED` 环境变量开启 | **已变更（2027-01-02）** | 插件默认开启；全局「设置 → 启用插件功能」持久化开关；环境变量仅在显式设置时强制覆盖。 |
+| `minClientVersion` 只做格式校验、不阻断安装 | **已废弃（2027-01-02）** | 安装与更新均按 SemVer 强制比较，低于要求拒绝并提示所需版本。 |
+| 侧栏 `sandbox` 带 `allow-same-origin`、`localStorage` 跨插件共享可当临时缓存 | **已废弃（2027-01-02）** | 侧栏为 `sandbox="allow-scripts"` opaque origin，Web Storage/IndexedDB 抛 `SecurityError`；存储一律用 `host.kv.*`。 |
+| 切聊天/折叠右栏即卸载侧栏 iframe | **已废弃（2027-01-02）** | 切聊天/设置/折叠右栏只隐藏不销毁；关标签/切插件且无其它存活 surface 才释放。 |
+| Overlay 无恢复入口、只能改 manifest 或等插件自己 `surface.open` | **已废弃（2027-01-02）** | 详情「窗口与浮层」控制区可手动打开/隐藏/销毁、切换穿透/可交互（需 `userSwitchable:true`）、置顶与重置位置。 |
+| 插件热键跨会话残留、可与语音 PTT 双触发 | **已废弃（2027-01-02）** | 无其它存活 surface 即释放热键/音频；与 PTT 冲突拒绝（`details.reason: "PTT_CONFLICT"`）；登出/切号清理。 |
+| 平台签名只下发当前单公钥、轮换会导致旧版本失效 | **已解决（OpenAPI 1.49.0）** | 详情提供 `signing_keys` keyring 与按 `key_id` 查询端点，客户端按 `platform_key_id` 选公钥验签。 |
 | 开发者中心 / 开发者平台 | **不提供** | 没有个人上传、提交审核或自助上架入口；外部作者走本地安装，或联系官方团队由官方评估并上传。 |
 | 个人自签上传 / 自签材料 / ZIP 内 `signature.json` | **不适用** | 官方市场由平台统一托管与签名；作者无需也不应签名；ZIP 内不得包含 `signature.json`（会被包规则拒绝）。 |
 | 未认证的市场插件 / 认证状态 / 认证申请 / 撤回认证 | **不适用** | 上传即官方认证，市场不存在「未认证」的中间态；「未认证」仅用于本地安装包的来源徽标（本地包仍为未签名包）。 |
@@ -117,7 +145,7 @@
 | 「离线导入」作为客户端入口名 | **旧称** | 当前客户端入口为「插件页 → 已安装 → 安装本地插件」。 |
 | 早期草案（插件规范草案、接口与权限契约草案、`manifest` 草案与字段说明等） | **不再权威** | 仅可作历史参考；以当前文档、实际样例与正式客户端/平台为准。 |
 | 宿主自动注册 manifest `hotkeys` | **不成立** | `hotkeys` 只是声明与默认键来源；必须运行时调用 `host.hotkey.register`（并声明 `hotkey.global` 能力）。 |
-| 客户端自带「检查更新 / 手动刷新」或单独清数据入口 | **不在当前界面** | 插件更新检查自动进行，仅在可更新时展示更新入口；清数据通过卸载勾选或插件 API；以当前客户端实际界面为准。 |
+| 「已安装」页没有「检查更新」按钮的旧状态 | **已于 2027-01-02 恢复** | 「已安装」恢复「检查更新」按钮，登录后自动检查并订阅更新事件刷新；清数据可通过卸载勾选、插件 API 或客户端提供的清理入口（先销毁 surface）。 |
 
 !!! note "旧资料为什么不能照抄"
     早期草案中包含开发者平台、个人上传、自签、按版本上下架、旧认证/通知等设计；这些要么已退役，要么已被当前「仅官方团队上传管理、平台统一托管、整插件上下架」的口径取代。样例 README 与注释也在按公开口径维护；如发现旧说法，以当前文档与客户端实际行为为准，不要复制进你的插件或发布材料。
@@ -125,7 +153,7 @@
 ## 文档维护规则
 
 1. **与产品一起更新**：插件契约、客户端界面、平台接口、样例或发布政策发生变化时，同步更新对应文档页与本页。
-2. **每页标注适用版本与最后核对日期**：每页开头写「适用版本：插件 API 1.0 · 2026-12-27 核对」（平台接口相关页同时标注 OpenAPI 版本）；以当前正式客户端/平台与官方样例为准。
+2. **每页标注适用版本与最后核对日期**：每页开头写「适用版本：插件 API 1.0 · 2027-01-02 核对」（平台接口相关页同时标注 OpenAPI 版本）；以当前正式客户端/平台与官方样例为准。全站出现的 OpenAPI 版本号必须一致（当前 `1.49.0`），由 `scripts/verify_docs.py` 强制检查。
 3. **变更记录只增不删**：已发布的条目保留；失效内容标注「已废弃/不适用」并给出替代。重大口径变化（如发布模型、来源认证、上下架粒度）必须在此新增日期小节。
 4. **页面分工**：字段/枚举变化更新 [manifest.json 参考](guide/manifest.md) 与 [权限、安全与沙箱](guide/permissions-and-security.md)；接口/错误变化更新 [Host Bridge API](reference/host-bridge.md)、[平台只读 API](reference/platform-api.md) 与 [错误码与排障](guide/troubleshooting.md)；发布/上下架变化更新 [发布与上下架](guide/publishing.md) 与 [常见问题 FAQ](guide/faq.md)；样例变化更新 [官方样例导览](guide/samples.md)；入口/导航变化更新 [首页](index.md)。
 5. **样例是活文档**：样例源码与 README 是最贴近使用的参考；文档与样例不一致时先核对当前客户端行为，再同时修文档与样例说明（并在本页记录）。
@@ -137,21 +165,21 @@
 
 | 页面 | 最后核对 |
 |---|---|
-| [首页](index.md) | 2026-12-27 |
-| [5 分钟写出第一个插件](guide/getting-started.md) | 2026-12-27 |
-| [本地开发与安装](guide/local-development.md) | 2026-12-27 |
-| [构建、校验与测试](guide/testing.md) | 2026-12-27 |
-| [插件包结构](guide/package-format.md) | 2026-12-27 |
-| [manifest.json 参考](guide/manifest.md) | 2026-12-27 |
-| [权限、安全与沙箱](guide/permissions-and-security.md) | 2026-12-27 |
-| [Host Bridge API](reference/host-bridge.md) | 2026-12-27 |
-| [平台只读 API](reference/platform-api.md) | 2026-12-27 |
-| [界面与驻留区](guide/surfaces-and-ui.md) | 2026-12-27 |
-| [发布与上下架](guide/publishing.md) | 2026-12-27 |
-| [官方样例导览](guide/samples.md) | 2026-12-27 |
-| [错误码与排障](guide/troubleshooting.md) | 2026-12-27 |
-| [常见问题 FAQ](guide/faq.md) | 2026-12-27 |
-| 文档变更记录（本页） | 2026-12-27 |
+| [首页](index.md) | 2027-01-02 |
+| [5 分钟写出第一个插件](guide/getting-started.md) | 2027-01-02 |
+| [本地开发与安装](guide/local-development.md) | 2027-01-02 |
+| [构建、校验与测试](guide/testing.md) | 2027-01-02 |
+| [插件包结构](guide/package-format.md) | 2027-01-02 |
+| [manifest.json 参考](guide/manifest.md) | 2027-01-02 |
+| [权限、安全与沙箱](guide/permissions-and-security.md) | 2027-01-02 |
+| [Host Bridge API](reference/host-bridge.md) | 2027-01-02 |
+| [平台只读 API](reference/platform-api.md) | 2027-01-02 |
+| [界面与驻留区](guide/surfaces-and-ui.md) | 2027-01-02 |
+| [发布与上下架](guide/publishing.md) | 2027-01-02 |
+| [官方样例导览](guide/samples.md) | 2027-01-02 |
+| [错误码与排障](guide/troubleshooting.md) | 2027-01-02 |
+| [常见问题 FAQ](guide/faq.md) | 2027-01-02 |
+| 文档变更记录（本页） | 2027-01-02 |
 
 ## 如何反馈
 
